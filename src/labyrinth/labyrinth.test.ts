@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.ts";
 import { createEonLabyrinth, proxyLabyrinthRequest } from "./index.ts";
+import { LABYRINTH_ACTIONS } from "./proxy.ts";
 
 test("repository route fails closed without configuration or a CID session", async () => {
   const request = () => new Request("https://product.example/api/labyrinth", { method: "POST", headers: { "content-type": "application/json", "x-labyrinth": "1" }, body: JSON.stringify({ action: "list" }) });
@@ -64,4 +65,22 @@ test("relay: a valid command that the upstream cannot answer is a 502, not a cli
     throw new TypeError("network down");
   });
   assert.equal(r.status, 502);
+});
+
+test("relay: only the client's commands are forwarded; an unknown action is a 400 and the upstream is not reached", async () => {
+  const endpoint = "https://cid.example/api/labyrinth";
+  const upstream = async () => {
+    throw new Error("the upstream must not be reached for an unknown action");
+  };
+  const post = (body: unknown) =>
+    new Request("https://product.example/api/labyrinth", {
+      method: "POST",
+      headers: { authorization: "Bearer cid-session", "content-type": "application/json", "x-labyrinth": "1" },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await proxyLabyrinthRequest(post({ action: "wipe" }), endpoint, "eon", upstream)).status, 400);
+  assert.equal((await proxyLabyrinthRequest(post({ action: "__proto__" }), endpoint, "eon", upstream)).status, 400);
+  assert.equal((await proxyLabyrinthRequest(post({ note: "no action" }), endpoint, "eon", upstream)).status, 400);
+  assert.equal((await proxyLabyrinthRequest(post({ action: ["list"] }), endpoint, "eon", upstream)).status, 400);
+  assert.deepEqual([...LABYRINTH_ACTIONS].sort(), ["consent", "create", "diff", "history", "list", "load", "provision", "save", "token"]);
 });

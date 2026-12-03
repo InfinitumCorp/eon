@@ -4,6 +4,9 @@ import { secureLabyrinthEndpoint } from "./client.ts";
 /** Largest command the relay forwards. */
 export const LABYRINTH_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
+/** The commands the thin client sends. The relay refuses any other action before the upstream sees it. */
+export const LABYRINTH_ACTIONS: ReadonlySet<string> = new Set(["list", "create", "save", "load", "history", "diff", "provision", "token", "consent"]);
+
 /** Thin Worker/browser-compatible relay. Access JWTs/product tokens are NOT CID identities. */
 export async function proxyLabyrinthRequest(request: Request, endpoint: string | undefined, product: string, fetcher: typeof fetch = fetch): Promise<Response> {
   const fail = (status: number, error: string) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
@@ -33,6 +36,9 @@ export async function proxyLabyrinthRequest(request: Request, endpoint: string |
     return fail(400, "Invalid command");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail(400, "Invalid command");
+  // Defence in depth: only the commands the client sends are forwarded, so a made-up action never reaches the central service.
+  const action = (parsed as { action?: unknown }).action;
+  if (typeof action !== "string" || !LABYRINTH_ACTIONS.has(action)) return fail(400, "Unknown Labyrinth command");
   try {
     const upstream = await fetcher(url, {
       method: "POST",

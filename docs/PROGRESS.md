@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 158 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 160 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -36,6 +36,9 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 ## Done in the MIL build session (3 Dec 2026, 06:20 MSK onward)
 
 - **405 for a known path with the wrong method.** E(O)N™ MIL and Assurance™ answer a known route with the other method as 405 with an `Allow` header (`GET` or `POST`). An unknown path stays 404 whatever the method. Before, a `PUT /sweep` or `GET /sweep` was a 404. Tests in `src/lib/eon/http.test.ts` and `src/assurance/assurance.test.ts`.
+
+- **HEAD on the page shells.** `HEAD /`, `/wrist` and `/assurance` answer the page headers with no body, not a 401 sign-in answer. Test in `worker-auth.test.ts`.
+- **Labyrinth relay forwards only the client's commands.** The relay refuses an action that is not one of the nine the thin client sends (`LABYRINTH_ACTIONS`) with a 400 before the central service sees it. Test in `labyrinth.test.ts`.
 
 ## Open items (need a person)
 
