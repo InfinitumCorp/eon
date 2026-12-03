@@ -19,6 +19,12 @@ const ENTRY_KEYS = ["seq", "prevHash", "timestamp", "type", "actor", "subject", 
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX128 = /^[0-9a-f]{128}$/;
 const MAX_TEXT = 256;
+/** The exact shape of Date.prototype.toISOString(), which is how every entry is stamped. */
+const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+function isTimestamp(v: unknown): v is string {
+  return typeof v === "string" && ISO_UTC_MS.test(v) && !Number.isNaN(Date.parse(v));
+}
 
 /**
  * Canonical JSON for hashing. Only JSON data is allowed: non-finite numbers,
@@ -102,8 +108,7 @@ function wellFormed(e: unknown): e is LedgerEntry {
     HEX64.test(x.hash) &&
     typeof x.signature === "string" &&
     HEX128.test(x.signature) &&
-    typeof x.timestamp === "string" &&
-    !Number.isNaN(Date.parse(x.timestamp)) &&
+    isTimestamp(x.timestamp) &&
     text(x.type) &&
     text(x.actor) &&
     text(x.subject) &&
@@ -205,7 +210,7 @@ export class Ledger {
     for (const field of [input.type, input.actor, input.subject]) {
       if (typeof field !== "string" || field.length > MAX_TEXT) throw new TypeError("Ledger type, actor and subject are short text.");
     }
-    if (Number.isNaN(Date.parse(input.timestamp))) throw new TypeError("Ledger timestamps must be ISO 8601.");
+    if (!isTimestamp(input.timestamp)) throw new TypeError("Ledger timestamps must be ISO 8601 UTC, as toISOString writes them.");
     const body: Body = { seq: this.entries.length, prevHash: this.head, ...input };
     const canonical = bodyOf(body);
     const hash = await sha256Hex(canonical);

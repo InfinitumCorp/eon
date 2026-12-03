@@ -134,3 +134,18 @@ test("without a pin the result says the key inside the file was used, and the se
   assert.equal(unpinned.ok, true, "a self-consistent file verifies against its own key");
   assert.equal(unpinned.pinned, undefined, "no pin was given, so nothing is marked pinned");
 });
+
+test("timestamps must be the toISOString shape, so a loose date string cannot be signed or verified", async () => {
+  const ledger = await Ledger.create();
+  const base = { type: "sweep", actor: "operator", subject: "eon-1", payload: {} };
+  for (const timestamp of ["2026-12-03", "Dec 3 2026", "2026-12-03T00:00:00Z", "2026-12-03T00:00:00.000+03:00"]) {
+    await assert.rejects(ledger.append({ ...base, timestamp }), TypeError, timestamp);
+  }
+  assert.equal(ledger.entries.length, 0);
+  // A forged entry with a loose timestamp is refused by verification, even with a valid signature over it.
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const body = { seq: 0, prevHash: GENESIS, timestamp: "Dec 3 2026", type: "sweep", actor: "operator", subject: "eon-1", payload: {} };
+  const hash = await sha256Hex(canonicalize(body));
+  const sig = hex(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, enc.encode(`E(O)N-LEDGER-V1\n${hash}`)));
+  assert.equal((await verifyEntries([{ ...body, hash, signature: sig } as LedgerEntry], pair.publicKey)).ok, false);
+});
