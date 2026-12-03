@@ -32,10 +32,16 @@ export type CumulusIdResult =
   | { ok: false; error: string };
 
 const JWKS_TTL_MS = 10 * 60 * 1000;
+/**
+ * A forced refetch (for an unknown kid) happens at most once in this window.
+ * Without it, a stream of tokens naming made-up kids would make the Worker
+ * call the realm's key endpoint on every request.
+ */
+const FORCE_MIN_INTERVAL_MS = 30 * 1000;
 const MAX_TOKEN_BYTES = 8 * 1024;
 const CLOCK_SKEW_S = 60;
 
-let cache: { url: string; at: number; keys: CumulusJwk[] } | null = null;
+let cache: { url: string; at: number; keys: CumulusJwk[]; forcedAt: number } | null = null;
 
 /** Tests only: forget cached realm keys. */
 export function resetCumulusIdCache(): void {
@@ -51,9 +57,14 @@ const defaultFetcher: JwksFetcher = async (url) => {
 /** Realm signing keys for this issuer. Cached for ten minutes; refetched once for an unknown kid. */
 async function keysFor(issuer: string, fetchKeys: JwksFetcher, now: number, force: boolean): Promise<CumulusJwk[]> {
   const url = `${issuer}/protocol/openid-connect/certs`;
-  if (!force && cache && cache.url === url && now - cache.at < JWKS_TTL_MS) return cache.keys;
+  const current = cache && cache.url === url ? cache : null;
+  const fresh = current !== null && now - current.at < JWKS_TTL_MS;
+  if (current && fresh && !force) return current.keys;
+  // A forced refetch is rate-limited: inside the window the cached keys answer, and an unknown kid is simply refused.
+  if (current && fresh && force && current.forcedAt !== 0 && now - current.forcedAt < FORCE_MIN_INTERVAL_MS) return current.keys;
   const body = await fetchKeys(url);
-  cache = { url, at: now, keys: Array.isArray(body.keys) ? body.keys : [] };
+  const forcedAt = force ? now : (current?.forcedAt ?? 0);
+  cache = { url, at: now, keys: Array.isArray(body.keys) ? body.keys : [], forcedAt };
   return cache.keys;
 }
 

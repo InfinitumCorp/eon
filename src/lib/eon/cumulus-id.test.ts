@@ -103,6 +103,29 @@ test("keys are cached, and an unknown kid triggers exactly one refetch", async (
   resetCumulusIdCache();
 });
 
+test("made-up kids cannot make the Worker hammer the realm: forced refetches are rate-limited", async () => {
+  resetCumulusIdCache();
+  let fetched = 0;
+  const f = async () => {
+    fetched++;
+    return { keys: [signer.jwk] };
+  };
+  const now = Date.now();
+  await verifyCumulusIdToken(await token({}), cfg, f, now);
+  assert.equal(fetched, 1);
+  for (let i = 0; i < 20; i++) {
+    const bogus = await realm(`bogus-${i}`);
+    const r = await verifyCumulusIdToken(await token({}, { key: bogus }), cfg, f, now + 1000 + i);
+    assert.equal(r.ok, false, "an unknown kid is still refused");
+  }
+  assert.equal(fetched, 2, "one forced refetch inside the window, not one per token");
+  // After the window a single forced refetch is allowed again.
+  const bogus = await realm("bogus-later");
+  await verifyCumulusIdToken(await token({}, { key: bogus }), cfg, f, now + 60_000);
+  assert.equal(fetched, 3);
+  resetCumulusIdCache();
+});
+
 test("the issuer and audience are read only from a well-formed configuration", () => {
   assert.deepEqual(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: `${ISSUER}/`, CUMULUS_ID_AUDIENCE: AUD }), cfg);
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: ISSUER }), null, "no audience, no sign-in");
