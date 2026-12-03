@@ -32,6 +32,26 @@ export interface RunRecord {
   ended_by: string | null;
 }
 
+/** One team-lead grant for the audit table. Field names follow the code, not the columns. */
+export interface TeamLeadGrant {
+  email: string;
+  grantedBySubject: string;
+  grantedByEmail?: string | null;
+  note?: string | null;
+}
+
+function checkText(value: string, field: string, max: number): string {
+  const v = value.trim();
+  if (!v || v.length > max) throw new Error(`${field} must be 1 to ${max} characters.`);
+  return v;
+}
+
+function normaliseGrantEmail(email: string): string {
+  const e = checkText(email, "email", 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error("email must be an email address.");
+  return e;
+}
+
 export function supabaseConfig(env: { SUPABASE_URL?: string; SUPABASE_SERVICE_ROLE_KEY?: string }): SupabaseConfig | null {
   const url = env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -66,6 +86,33 @@ export class EonDb {
     const res = await this.rest("team_leads?select=email&active=eq.true");
     const rows = (await res.json()) as Array<{ email?: unknown }>;
     return rows.map((r) => (typeof r.email === "string" ? r.email.trim().toLowerCase() : "")).filter(Boolean);
+  }
+
+  /**
+   * Audit row: who (by Cumulus ID subject) granted team lead to this email.
+   * Validated before any request, so a bad value never reaches the table.
+   */
+  async recordGrant(grant: TeamLeadGrant): Promise<void> {
+    const email = normaliseGrantEmail(grant.email);
+    const subject = checkText(grant.grantedBySubject, "grantedBySubject", 255);
+    const grantedByEmail = grant.grantedByEmail == null ? null : checkText(grant.grantedByEmail, "grantedByEmail", 254);
+    const note = grant.note == null ? null : checkText(grant.note, "note", 280);
+    await this.rest("team_lead_grants", {
+      method: "POST",
+      headers: { "content-type": "application/json", prefer: "return=minimal" },
+      body: JSON.stringify({ email, granted_by_subject: subject, granted_by_email: grantedByEmail, note }),
+    });
+  }
+
+  /** Marks the open grant for this email as revoked, by the Cumulus ID subject that revoked it. */
+  async recordRevoke(email: string, revokedBySubject: string): Promise<void> {
+    const address = normaliseGrantEmail(email);
+    const subject = checkText(revokedBySubject, "revokedBySubject", 255);
+    await this.rest(`team_lead_grants?email=eq.${encodeURIComponent(address)}&revoked_at=is.null`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", prefer: "return=minimal" },
+      body: JSON.stringify({ revoked_at: new Date().toISOString(), revoked_by_subject: subject }),
+    });
   }
 
   async archiveRun(run: RunRecord): Promise<void> {

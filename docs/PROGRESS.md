@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 114 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
+| `npm test` | 118 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -46,8 +46,11 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Migration for team-lead grants.** `eon.team_lead_grants` (audit, RLS on, service role only). `src/lib/eon/migrations.test.ts` checks statically that every eon table has RLS and that no migration grants anon or authenticated anything.
 - **Route-level HTTP tests (`src/lib/eon/http.test.ts`).** 14 tests cover the 400, 403, 404 and 409 statuses in `http.ts`, team-lead-only routes refused to operator sign-ins, and the person header.
 
+- **Labyrinth relay fails closed.** On a Cloudflare deployment with no Access check configured (`ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` unset), `/api/labyrinth` answers 503 instead of passing the request through. Test in `worker-auth.test.ts`.
+- **Team-lead grant audit writes (`src/lib/eon/supabase.ts`).** `EonDb.recordGrant` writes an `eon.team_lead_grants` row with the granting Cumulus ID subject; `EonDb.recordRevoke` marks the open grant for an email as revoked. Inputs are validated before any request. No route calls them yet (see the queue for the decision on how grants are made).
+
 ## Next
 
 - Route-level tests for every documented error status (400/403/409/404) in `http.ts`.
-- Supabase: the Worker writes a `team_lead_grants` row when a team lead is added or revoked.
+- Supabase: wire `recordGrant` / `recordRevoke` into a team-lead add/revoke route once William decides how grants are made.
 - Geo routing: keep it off; no change this session.

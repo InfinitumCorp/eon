@@ -179,3 +179,36 @@ test("Durable Object: with Supabase configured, reset posts the run to eon.exerc
   assert.equal((calls[0].body as RunRecord).reason, "reset");
   assert.equal((calls[0].body as RunRecord).ticks, 1);
 });
+
+test("team-lead grants: a grant is written with the granting subject, and a bad value never reaches the table", async () => {
+  const f = fakeSupabase();
+  const db = new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher);
+  await db.recordGrant({ email: " New.Lead@Example.com ", grantedBySubject: "sub-7", grantedByEmail: "lead@example.com", note: "ops" });
+  const [call] = f.calls;
+  assert.equal(call.method, "POST");
+  assert.match(call.url, /\/rest\/v1\/team_lead_grants$/);
+  assert.equal(call.headers.get("accept-profile"), "eon");
+  assert.deepEqual(call.body, { email: "new.lead@example.com", granted_by_subject: "sub-7", granted_by_email: "lead@example.com", note: "ops" });
+
+  await assert.rejects(db.recordGrant({ email: "not-an-email", grantedBySubject: "sub-7" }), /email must be an email address/);
+  await assert.rejects(db.recordGrant({ email: "a@b.co", grantedBySubject: "   " }), /grantedBySubject/);
+  await assert.rejects(db.recordGrant({ email: "a@b.co", grantedBySubject: "s", note: "x".repeat(281) }), /note/);
+  assert.equal(f.calls.length, 1, "invalid grants make no request");
+});
+
+test("team-lead revocation marks only the open grant for that email, by the revoking subject", async () => {
+  const f = fakeSupabase();
+  const db = new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher);
+  await db.recordRevoke("Lead@Example.com", "sub-9");
+  const [call] = f.calls;
+  assert.equal(call.method, "PATCH");
+  assert.match(call.url, /team_lead_grants\?email=eq\.lead%40example\.com&revoked_at=is\.null$/);
+  const body = call.body as { revoked_at: string; revoked_by_subject: string };
+  assert.equal(body.revoked_by_subject, "sub-9");
+  assert.ok(!Number.isNaN(Date.parse(body.revoked_at)));
+});
+
+test("team-lead grant write failure surfaces as an error the caller can log", async () => {
+  const db = new EonDb({ url: URL_OK, serviceKey: KEY }, fakeSupabase([], true).fetcher);
+  await assert.rejects(db.recordGrant({ email: "a@b.co", grantedBySubject: "s" }), /failed: 503/);
+});
