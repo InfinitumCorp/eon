@@ -22,7 +22,7 @@ async function token(claims: Record<string, unknown>, opts: { key?: { kid: strin
   const key = opts.key ?? signer;
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: opts.alg ?? "ES256", kid: key.kid, typ: "JWT" };
-  const body = `${enc(header)}.${enc({ iss: ISSUER, aud: [AUD], sub: "user-1", exp: now + 300, iat: now, email: "Person@Example.com", email_verified: true, ...claims })}`;
+  const body = `${enc(header)}.${enc({ iss: ISSUER, aud: [AUD], typ: "Bearer", sub: "user-1", exp: now + 300, iat: now, email: "Person@Example.com", email_verified: true, ...claims })}`;
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, new TextEncoder().encode(body));
   return `${body}.${Buffer.from(sig).toString("base64url")}`;
 }
@@ -131,6 +131,11 @@ test("the issuer and audience are read only from a well-formed configuration", (
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: ISSUER }), null, "no audience, no sign-in");
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: "http://id.example.com/realms/x", CUMULUS_ID_AUDIENCE: AUD }), null, "HTTPS only");
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: ISSUER, CUMULUS_ID_AUDIENCE: "has space" }), null);
+});
+
+test("a token that names no type is not accepted as an API credential", async () => {
+  const untyped = await verifyCumulusIdToken(await token({ typ: undefined }), cfg, keys);
+  assert.deepEqual(untyped, { ok: false, error: "Cumulus ID token is not an access token." });
 });
 
 test("an ID token or a refresh token is not accepted as an API credential", async () => {

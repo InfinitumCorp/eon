@@ -18,7 +18,7 @@ const stranger = await realm("cid-w");
 
 async function cidToken(claims: Record<string, unknown>, key = signer) {
   const now = Math.floor(Date.now() / 1000);
-  const body = `${enc({ alg: "ES256", kid: key.kid, typ: "JWT" })}.${enc({ iss: ISSUER, aud: [AUD], sub: "sub-1", exp: now + 300, iat: now, email_verified: true, ...claims })}`;
+  const body = `${enc({ alg: "ES256", kid: key.kid, typ: "JWT" })}.${enc({ iss: ISSUER, aud: [AUD], typ: "Bearer", sub: "sub-1", exp: now + 300, iat: now, email_verified: true, ...claims })}`;
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, new TextEncoder().encode(body));
   return `${body}.${Buffer.from(sig).toString("base64url")}`;
 }

@@ -79,6 +79,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Access token identity.** A Cloudflare Access token whose email or common name is blank names no one (`access.ts`; Labyrinth path only).
 - **Assurance normalize.** A JSON body that is not an object (null, array, number) answers 400 with a fixed message instead of a property-access error. `docs/ASSURANCE.md` now says Cumulus ID, not Cloudflare Access, guards the Assurance routes.
 
+- **Cumulus ID tokens need `typ: "Bearer"`.** A token with no `typ` claim is now refused as an API credential, not only an ID or refresh token (`cumulus-id.ts`). Test in `cumulus-id.test.ts`; the test realm helpers mint `Bearer` access tokens as Keycloak does. Tests: 156 pass.
+
 Checked and left as they are: the Durable Object serialises every action (`exercise.ts` `serial`), so concurrent POSTs cannot fork the chain; the Supabase client encodes its filter values; the team-lead roster stops counting after ten minutes of outage.
 
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)

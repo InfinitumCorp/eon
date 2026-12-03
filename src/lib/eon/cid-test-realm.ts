@@ -24,6 +24,7 @@ export async function cidToken(claims: Record<string, unknown>, key: TestRealm):
   const body = `${enc({ alg: "ES256", kid: key.kid, typ: "JWT" })}.${enc({
     iss: TEST_ISSUER,
     aud: [TEST_AUDIENCE],
+    typ: "Bearer",
     sub: "sub-1",
     exp: now + 300,
     iat: now,
