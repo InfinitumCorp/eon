@@ -104,3 +104,10 @@ test("the Assurance API needs a Cumulus ID sign-in too; its catalog answers a si
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).mode, "report-review");
 });
+
+test("the Labyrinth relay fails closed on a deployment with no Access check configured", async () => {
+  const deployed = { EXERCISE: { idFromName: () => "x", get: () => ({ fetch: async () => new Response("should not run") }) }, LBRNTH_ENDPOINT: "https://cid.example/api/labyrinth" };
+  const res = await worker.fetch(new Request("http://x/api/labyrinth", { method: "POST" }), deployed as never);
+  assert.equal(res.status, 503, "a missing Access config must not open the relay");
+  assert.match((await res.json()).error, /Access check is not configured/);
+});

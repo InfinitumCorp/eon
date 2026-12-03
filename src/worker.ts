@@ -109,7 +109,11 @@ async function identify(request: Request, env: Env, scope: "cid" | "access"): Pr
     return { ok: true, person: null };
   }
   const cfg = accessConfig(env);
-  if (!cfg) return { ok: true, person: null };
+  // A Cloudflare deployment with the Access check missing must not open the Labyrinth relay: fail closed, as the API does.
+  if (!cfg) {
+    if (env.EXERCISE) return { ok: false, status: 503, error: "The Access check is not configured for this deployment." };
+    return { ok: true, person: null };
+  }
   const token = request.headers.get("cf-access-jwt-assertion");
   if (!token) return { ok: false, status: 403, error: "Sign in through Cloudflare Access." };
   try {
