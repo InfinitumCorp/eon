@@ -34,13 +34,17 @@ export function canonicalize(value: unknown): string {
   }
   if (typeof value !== "object") throw new TypeError(`Ledger payloads cannot carry a ${typeof value}.`);
   if (Array.isArray(value)) {
-    return `[${value
-      .map((v) => {
-        if (v === undefined) throw new TypeError("Ledger payload arrays cannot hold undefined.");
-        return canonicalize(v);
-      })
-      .join(",")}]`;
+    // Index loop, not map: map skips holes, and a hole would serialise differently from the JSON copy that is verified later.
+    const parts: string[] = [];
+    for (let i = 0; i < value.length; i++) {
+      if (!(i in value) || value[i] === undefined) throw new TypeError("Ledger payload arrays cannot hold holes or undefined.");
+      parts.push(canonicalize(value[i]));
+    }
+    return `[${parts.join(",")}]`;
   }
+  // Only plain JSON objects. A Date, Map or class instance would hash as {} here but serialise to something else once exported.
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) throw new TypeError("Ledger payloads take plain JSON objects only.");
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj)
     .filter((k) => obj[k] !== undefined)

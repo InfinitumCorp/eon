@@ -142,6 +142,8 @@ export async function verifyCumulusIdToken(
   if (typeof claims.nbf === "number" && claims.nbf > seconds + CLOCK_SKEW_S) return { ok: false, error: "Cumulus ID token is not valid yet." };
   if (typeof claims.iat === "number" && claims.iat > seconds + CLOCK_SKEW_S) return { ok: false, error: "Cumulus ID token was issued in the future." };
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) return { ok: false, error: "Cumulus ID token names no one." };
+  // Keycloak marks access tokens "Bearer". An ID token ("ID") or a refresh token ("Refresh", "Offline") is not an API credential.
+  if (claims.typ !== undefined && claims.typ !== "Bearer") return { ok: false, error: "Cumulus ID token is not an access token." };
 
   const email = typeof claims.email === "string" && claims.email.length <= 254 ? claims.email.toLowerCase() : null;
   return { ok: true, subject: claims.sub, email, emailVerified: claims.email_verified === true };

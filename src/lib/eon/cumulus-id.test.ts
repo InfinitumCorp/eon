@@ -132,3 +132,12 @@ test("the issuer and audience are read only from a well-formed configuration", (
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: "http://id.example.com/realms/x", CUMULUS_ID_AUDIENCE: AUD }), null, "HTTPS only");
   assert.equal(cumulusIdConfigOf({ CUMULUS_ID_ISSUER: ISSUER, CUMULUS_ID_AUDIENCE: "has space" }), null);
 });
+
+test("an ID token or a refresh token is not accepted as an API credential", async () => {
+  const idTok = await verifyCumulusIdToken(await token({ typ: "ID" }), cfg, keys);
+  assert.deepEqual(idTok, { ok: false, error: "Cumulus ID token is not an access token." });
+  const refresh = await verifyCumulusIdToken(await token({ typ: "Refresh" }), cfg, keys);
+  assert.equal(refresh.ok, false);
+  const access = await verifyCumulusIdToken(await token({ typ: "Bearer" }), cfg, keys);
+  assert.equal(access.ok, true, "a Bearer access token still verifies");
+});

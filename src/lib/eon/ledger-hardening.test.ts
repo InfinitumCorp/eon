@@ -74,6 +74,27 @@ test("the canonical form refuses values that JSON would silently change", () => 
   assert.equal(canonicalize({ b: 1, a: [null, true, "s"], c: undefined }), '{"a":[null,true,"s"],"b":1}');
 });
 
+test("holes and non-plain objects are refused, so the hashed form always equals the exported JSON", () => {
+  const sparse = [1, , 3] as unknown[];
+  assert.throws(() => canonicalize(sparse), TypeError);
+  assert.throws(() => canonicalize({ when: new Date(0) }), TypeError);
+  assert.throws(() => canonicalize({ m: new Map() }), TypeError);
+  class Thing {
+    x = 1;
+  }
+  assert.throws(() => canonicalize({ t: new Thing() }), TypeError);
+  // A null-prototype object is plain data and still allowed.
+  const bare = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1 });
+  assert.equal(canonicalize({ bare }), '{"bare":{"a":1}}');
+});
+
+test("a ledger refuses a payload with a hole before it is hashed", async () => {
+  const ledger = await Ledger.create();
+  const base = { timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "operator", subject: "eon-1" };
+  await assert.rejects(ledger.append({ ...base, payload: { list: [1, , 3] as unknown[] } as Record<string, unknown> }), TypeError);
+  assert.equal(ledger.entries.length, 0);
+});
+
 test("the ledger refuses to append what verification would later refuse", async () => {
   const ledger = await Ledger.create();
   const base = { timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "operator", subject: "eon-1" };
