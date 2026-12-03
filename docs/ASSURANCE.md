@@ -34,7 +34,7 @@ The E(O)N™ wearable remains a thin client. Larger model inference and assessme
 
 ## Architecture
 
-The existing Worker serves a report-review UI behind its existing Access boundary. It receives only an explicitly uploaded report and returns normalized observations. Imported evidence cannot select a target, invoke a command, change a role or modify an exercise. Untrusted report text is rendered with `textContent`, never `innerHTML`.
+The existing Worker serves a report-review UI; the API behind it needs a Cumulus ID sign-in. It receives only an explicitly uploaded report and returns normalized observations. Imported evidence cannot select a target, invoke a command, change a role or modify an exercise. Untrusted report text is rendered with `textContent`, never `innerHTML`.
 
 Local AI is a separate process: user-selected normalized report → constrained projection → loopback Ollama™ → advisory text. It has no tool executor. Treat model output as an untrusted draft, not an authorization or a verified result. For the optional OpenClaw™ integration, use a dedicated agent with only the two assurance tools available; enabling this plugin does not disable unrelated tools on an existing agent.
 
