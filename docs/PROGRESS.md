@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 154 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 155 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -76,6 +76,7 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Ledger canonical form is strict.** Array holes and non-plain objects (Date, Map, class instances) are refused, because they hashed differently from the JSON copy that verification reads later. Test in `ledger-hardening.test.ts`.
 - **Ledger timestamps are the `toISOString` shape only** (`YYYY-MM-DDTHH:mm:ss.sssZ`), checked on append and on verify. A loose date string such as `Dec 3 2026` is refused even with a valid signature over it.
 - **Migration/Worker column check.** `migrations.test.ts` confirms that every column the Worker writes to `exercise_runs`, `team_lead_grants` and filters on in `team_leads` exists in the migrations.
+- **Access token identity.** A Cloudflare Access token whose email or common name is blank names no one (`access.ts`; Labyrinth path only).
 - **Assurance normalize.** A JSON body that is not an object (null, array, number) answers 400 with a fixed message instead of a property-access error. `docs/ASSURANCE.md` now says Cumulus ID, not Cloudflare Access, guards the Assurance routes.
 
 Checked and left as they are: the Durable Object serialises every action (`exercise.ts` `serial`), so concurrent POSTs cannot fork the chain; the Supabase client encodes its filter values; the team-lead roster stops counting after ten minutes of outage.
