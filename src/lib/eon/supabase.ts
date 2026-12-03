@@ -60,11 +60,16 @@ export function supabaseConfig(env: { SUPABASE_URL?: string; SUPABASE_SERVICE_RO
   return { url, serviceKey };
 }
 
+/** Supabase calls never hang: each gets a timeout unless the caller set its own signal. Redirects are refused. */
+const SUPABASE_TIMEOUT_MS = 8000;
+const defaultFetch: Fetcher = (input, init) =>
+  fetch(input, { redirect: "error", ...init, signal: init?.signal ?? AbortSignal.timeout(SUPABASE_TIMEOUT_MS) });
+
 export class EonDb {
   private readonly cfg: SupabaseConfig;
   private readonly fetcher: Fetcher;
 
-  constructor(cfg: SupabaseConfig, fetcher: Fetcher = (input, init) => fetch(input, init)) {
+  constructor(cfg: SupabaseConfig, fetcher: Fetcher = defaultFetch) {
     this.cfg = cfg;
     this.fetcher = fetcher;
   }

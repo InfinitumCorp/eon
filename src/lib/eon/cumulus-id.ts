@@ -31,6 +31,8 @@ export type CumulusIdResult =
   | { ok: true; subject: string; email: string | null; emailVerified: boolean }
   | { ok: false; error: string };
 
+/** Key fetches give up after this long, so a stalled realm cannot hold every sign-in open. */
+export const OUTBOUND_TIMEOUT_MS = 5000;
 const JWKS_TTL_MS = 10 * 60 * 1000;
 /**
  * A forced refetch (for an unknown kid) happens at most once in this window.
@@ -49,7 +51,7 @@ export function resetCumulusIdCache(): void {
 }
 
 const defaultFetcher: JwksFetcher = async (url) => {
-  const res = await fetch(url, { redirect: "error", headers: { accept: "application/json" } });
+  const res = await fetch(url, { redirect: "error", headers: { accept: "application/json" }, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Cumulus ID keys returned ${res.status}.`);
   return (await res.json()) as { keys: CumulusJwk[] };
 };

@@ -17,6 +17,9 @@ export type CertFetcher = (url: string) => Promise<{ keys: AccessJwk[] }>;
 export type AccessResult = { ok: true; email: string } | { ok: false; error: string };
 
 const CERT_TTL_MS = 60 * 60 * 1000;
+/** Key fetches give up after this long, so a stalled Access team cannot hold every request open. */
+const OUTBOUND_TIMEOUT_MS = 5000;
+
 let cache: { url: string; at: number; keys: AccessJwk[] } | null = null;
 
 /** Tests only: forget cached signing keys. */
@@ -25,7 +28,7 @@ export function resetAccessCache() {
 }
 
 const defaultFetcher: CertFetcher = async (url) => {
-  const res = await fetch(url);
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Access certs returned ${res.status}.`);
   return (await res.json()) as { keys: AccessJwk[] };
 };
