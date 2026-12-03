@@ -68,6 +68,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Pinned ledger key.** `verifyExport(exp, { expectedPublicKey })` and `scripts/verify-ledger.ts <file> --public-key <hex>` refuse a file that a different key signed (`reason: "key-mismatch"`). Without a pin the verifier says it only checked the key inside the file. Tests in `ledger-hardening.test.ts`.
 - **A refused action resyncs memory.** If an action throws before it is logged (for example the ledger refuses its text), the exercise drops its in-memory state and rebuilds from the log on the next request. Test in `src/lib/eon/exercise.test.ts`.
 
+- **Team-lead roster is not trusted forever through an outage.** The last good Supabase roster is kept for `MAX_STALE_MS` (10 minutes) when a refresh fails, then no one is team lead from the roster until Supabase answers again. `TEAM_LEADS` in `wrangler.toml` is unaffected. Test in `supabase.test.ts`.
+
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
 - **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.

@@ -131,11 +131,16 @@ export class EonDb {
 
 /**
  * Team-lead roster cached for a minute so every request does not hit Supabase.
- * A failed lookup keeps the last good list (or none) and never widens access.
+ * A failed refresh keeps the last good list for a while, so an outage does not
+ * lock out the leads. Past MAX_STALE_MS a list that cannot be refreshed is no
+ * longer trusted: a revoked lead must not keep team-lead access through an outage.
  */
+export const MAX_STALE_MS = 10 * 60_000;
+
 export class TeamLeadCache {
   private leads: string[] | null = null;
   private at = 0;
+  private goodAt = 0;
   private readonly ttlMs: number;
 
   constructor(ttlMs = 60_000) {
@@ -143,14 +148,21 @@ export class TeamLeadCache {
   }
 
   async get(db: EonDb, now = Date.now()): Promise<string[]> {
-    if (this.leads && now - this.at < this.ttlMs) return this.leads;
+    if (this.leads && now - this.at < this.ttlMs) return this.trusted(now);
     try {
       this.leads = await db.teamLeads();
       this.at = now;
+      this.goodAt = now;
     } catch {
-      // Keep serving the last good roster; retry on the next request after a short pause.
+      // Retry on the next request after a short pause.
       this.at = now - this.ttlMs + 5_000;
     }
-    return this.leads ?? [];
+    return this.trusted(now);
+  }
+
+  /** The last good roster, unless it is too old to trust. */
+  private trusted(now: number): string[] {
+    if (!this.leads || now - this.goodAt > MAX_STALE_MS) return [];
+    return this.leads;
   }
 }

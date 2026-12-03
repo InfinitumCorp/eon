@@ -4,7 +4,7 @@ import worker, { EonExercise, resetTeamLeadCache } from "../../worker.ts";
 import { Exercise, MemoryStore, type Scheduler } from "./exercise.ts";
 import { CLOCK_LIMIT_TICKS } from "./scenario.ts";
 import { cidEnv, cidToken, testRealm } from "./cid-test-realm.ts";
-import { EonDb, type RunRecord, supabaseConfig, TeamLeadCache } from "./supabase.ts";
+import { EonDb, MAX_STALE_MS, type RunRecord, supabaseConfig, TeamLeadCache } from "./supabase.ts";
 
 const URL_OK = "https://ivqiskeziohbbtkcvlun.supabase.co";
 const KEY = "test-service-role-key";
@@ -58,6 +58,8 @@ test("the roster cache serves the last good list when Supabase fails, and never 
   assert.equal(good.calls.length, 1);
   const down = fakeSupabase([], true);
   assert.deepEqual(await cache.get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher), 120_000), ["a@x.io"], "stale but not empty");
+  assert.deepEqual(await cache.get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher), MAX_STALE_MS - 1_000), ["a@x.io"], "still within the staleness bound");
+  assert.deepEqual(await cache.get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher), MAX_STALE_MS + 1_000), [], "past the bound a revoked lead is not trusted through an outage");
   assert.deepEqual(await new TeamLeadCache().get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher)), [], "no list, no leads");
 });
 
