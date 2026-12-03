@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 143 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 154 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -70,7 +70,19 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 
 - **Team-lead roster is not trusted forever through an outage.** The last good Supabase roster is kept for `MAX_STALE_MS` (10 minutes) when a refresh fails, then no one is team lead from the roster until Supabase answers again. `TEAM_LEADS` in `wrangler.toml` is unaffected. Test in `supabase.test.ts`.
 
+## Done in the 6-hour MIL backend build (3 Dec 2026, from 04:00 MSK)
+
+- **Cumulus ID tokens must be access tokens.** A token whose `typ` claim is not `Bearer` (an ID or refresh token) is refused as an API credential (`cumulus-id.ts`). Test in `cumulus-id.test.ts`.
+- **Ledger canonical form is strict.** Array holes and non-plain objects (Date, Map, class instances) are refused, because they hashed differently from the JSON copy that verification reads later. Test in `ledger-hardening.test.ts`.
+- **Ledger timestamps are the `toISOString` shape only** (`YYYY-MM-DDTHH:mm:ss.sssZ`), checked on append and on verify. A loose date string such as `Dec 3 2026` is refused even with a valid signature over it.
+- **Migration/Worker column check.** `migrations.test.ts` confirms that every column the Worker writes to `exercise_runs`, `team_lead_grants` and filters on in `team_leads` exists in the migrations.
+- **Assurance normalize.** A JSON body that is not an object (null, array, number) answers 400 with a fixed message instead of a property-access error. `docs/ASSURANCE.md` now says Cumulus ID, not Cloudflare Access, guards the Assurance routes.
+
+Checked and left as they are: the Durable Object serialises every action (`exercise.ts` `serial`), so concurrent POSTs cannot fork the chain; the Supabase client encodes its filter values; the team-lead roster stops counting after ten minutes of outage.
+
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
+
+- **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).
 
 - **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.
 - **Team-lead grants.** `eon.team_lead_grants` and `EonDb.recordGrant`/`recordRevoke` exist, but no route calls them. Waiting on the decision about how leads are added.
