@@ -49,6 +49,9 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Labyrinth relay fails closed.** On a Cloudflare deployment with no Access check configured (`ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` unset), `/api/labyrinth` answers 503 instead of passing the request through. Test in `worker-auth.test.ts`.
 - **Team-lead grant audit writes (`src/lib/eon/supabase.ts`).** `EonDb.recordGrant` writes an `eon.team_lead_grants` row with the granting Cumulus ID subject; `EonDb.recordRevoke` marks the open grant for an email as revoked. Inputs are validated before any request. No route calls them yet (see the queue for the decision on how grants are made).
 
+- **Body handling on POST.** A JSON `null`, array, number or string body now answers 400 instead of 500. Bodies over 8 KB (`MAX_BODY_BYTES`, checked on the declared length and on the bytes read) answer 413 before parsing. Malformed JSON reads as empty and answers 400.
+- **Route tests for the rest of the contract.** `health`, `feed/odin`, `me`, `quarantine` and `clock` now have route-level tests (`src/lib/eon/http.test.ts`), including the operator 403 on quarantine.
+
 ## Next
 
 - Route-level tests for every documented error status (400/403/409/404) in `http.ts`.

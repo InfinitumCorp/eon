@@ -14,6 +14,9 @@ export const PERSON_HEADER = "x-eon-person";
  */
 export const CLEARANCE_HEADER = "x-eon-clearance";
 
+/** Largest POST body accepted. The contract's bodies are a few fields; 8 KB leaves room for a long note. */
+export const MAX_BODY_BYTES = 8 * 1024;
+
 const ROLES = new Set<Role>(["operator", "teamlead"]);
 const PROFILES = new Set<Profile>(["normal", "reduced", "silent"]);
 
@@ -190,8 +193,19 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     }
     if (request.method !== "POST") return json({ ok: false, error: "Not found." }, 404);
 
+    // Every request body here is a small JSON object. Refuse anything larger before it is read.
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > MAX_BODY_BYTES) return json({ ok: false, error: "Request body is too large." }, 413);
+    const bodyText = await request.text();
+    if (new TextEncoder().encode(bodyText).byteLength > MAX_BODY_BYTES) return json({ ok: false, error: "Request body is too large." }, 413);
     // Only a JSON object is a body; null, arrays, numbers and strings read as empty so the field checks answer 400.
-    const raw: unknown = await request.json().catch(() => null);
+    const raw: unknown = (() => {
+      try {
+        return bodyText ? JSON.parse(bodyText) : null;
+      } catch {
+        return null;
+      }
+    })();
     const body = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
     const parsed = parseAction(path, body);
     if (!parsed) return json({ ok: false, error: "Not found." }, 404);

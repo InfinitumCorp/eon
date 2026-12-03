@@ -127,3 +127,14 @@ test("POST: a team lead can quarantine a device and start and stop the clock; an
   assert.equal((await call("POST", "clock", { body: { role: "teamlead", on: true }, headers: LEAD })).status, 200);
   assert.equal((await call("POST", "clock", { body: { role: "teamlead", on: false }, headers: LEAD })).status, 200);
 });
+
+test("POST: a body over 8 KB is a 413 before it is parsed, whether or not it declares its length", async () => {
+  const big = JSON.stringify({ role: "operator", note: "x".repeat(9000) });
+  assert.equal((await call("POST", "sweep", { body: big, headers: OPERATOR })).status, 413);
+  const declared = new Request("http://x/api/eon/sweep", { method: "POST", body: big, headers: { "content-length": String(big.length), "content-type": "application/json" } });
+  assert.equal((await handleEonRequest(declared, "sweep", new Exercise(new MemoryStore()))).status, 413);
+});
+
+test("POST: malformed JSON is read as empty and answers 400", async () => {
+  assert.equal((await call("POST", "sweep", { body: "{\"role\":" })).status, 400);
+});
