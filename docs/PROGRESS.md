@@ -109,7 +109,7 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 - **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).
 
-- **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.
+- **Deploy workflow is manual only.** `.github/workflows/auto-deploy.yml` used to deploy `main` to Cloudflare production every 30 minutes with no sign-off. The cron is removed on this branch (a production deploy needs William's go, and the CI rule is no scheduled workflows). Start it from the Actions tab. `scripts/lint.ts` now fails on any `schedule:` or `cron:` in a workflow. Say whether to keep the manual deploy job as it is.
 - **Run archive is best effort.** A finished run that fails to reach `eon.exercise_runs` is logged and not retried, so the row is lost. A retry needs an idempotency key on the table first (there is none today), or a duplicate row would appear each time a write succeeded but its answer was lost. Say whether to add the key and a retry.
 - **Team-lead grants.** `eon.team_lead_grants` and `EonDb.recordGrant`/`recordRevoke` exist, but no route calls them. Waiting on the decision about how leads are added.
 

@@ -89,6 +89,21 @@ for (const file of files) {
   scanText(file, text);
 }
 
+// CI stays lean: a scheduled workflow burns runner minutes on every tick, so none is allowed. Start a run by hand (workflow_dispatch).
+for (const file of files) {
+  if (!/^\.github\/workflows\/.+\.ya?ml$/.test(file)) continue;
+  let workflow = "";
+  try {
+    workflow = readFileSync(`${ROOT}${file}`, "utf8");
+  } catch {
+    continue;
+  }
+  workflow.split(/\r?\n/).forEach((line, i) => {
+    if (/^\s*#/.test(line)) return;
+    if (/^\s*(schedule:|-?\s*cron:)/.test(line)) findings.push({ file, line: i + 1, rule: "scheduled workflow: CI stays lean; use workflow_dispatch" });
+  });
+}
+
 // wrangler.toml is configuration only: secrets are set with `wrangler secret put`, never written here.
 let wrangler = "";
 try {
