@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 111 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
+| `npm test` | 114 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -38,15 +38,16 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **`CUMULUS_ID_AUDIENCE` is not set.** It is this product's client id in the Cumulus ID realm and is not in the repo. Until it is set, the deployed Worker answers 503. Set it as a `wrangler.toml` var (not a secret) once issued.
 - **Retire the Access check.** `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` now guard only the Labyrinth relay. Retire them after Labyrinth moves to Cumulus ID.
 - **Front-end sign-in.** The console needs a Cumulus ID sign-in screen and to send the bearer token on its API calls. The brief covers backends only, so this is not done here.
-- **Supabase.** The `eon` schema migration is unchanged. The service-role key is still not set as a Worker secret.
+- **Supabase.** The `eon` schema migrations are not applied to the project yet, and the service-role key is not set as a Worker secret. A new migration (`20261203000000_eon_team_lead_grants.sql`) adds `eon.team_lead_grants`, an audit record of which Cumulus ID subject granted each team lead. The Worker does not write to it yet.
 - **Merge and deploy.** The branch is pushed to `origin/feat/eon-mil-backend-12h`. Pull request review, merge and deploy wait for William.
 
 ## Done in the 12-hour session (3 Dec 2026)
 
+- **Migration for team-lead grants.** `eon.team_lead_grants` (audit, RLS on, service role only). `src/lib/eon/migrations.test.ts` checks statically that every eon table has RLS and that no migration grants anon or authenticated anything.
 - **Route-level HTTP tests (`src/lib/eon/http.test.ts`).** 14 tests cover the 400, 403, 404 and 409 statuses in `http.ts`, team-lead-only routes refused to operator sign-ins, and the person header.
 
 ## Next
 
 - Route-level tests for every documented error status (400/403/409/404) in `http.ts`.
-- Supabase: a migration recording which Cumulus ID subject granted each team lead.
+- Supabase: the Worker writes a `team_lead_grants` row when a team lead is added or revoked.
 - Geo routing: keep it off; no change this session.
