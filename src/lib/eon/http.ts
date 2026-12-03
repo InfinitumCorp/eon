@@ -23,6 +23,36 @@ const PROFILES = new Set<Profile>(["normal", "reduced", "silent"]);
 class BadRequest extends Error {}
 class Forbidden extends Error {}
 
+/**
+ * Read a request body as text, stopping as soon as it passes `limit` bytes.
+ * A body with no declared length (chunked) is cut off at the limit rather than
+ * read to its end, so a client cannot make the Worker buffer an unbounded body.
+ * Returns null when the body is over the limit.
+ */
+export async function readCappedText(request: Request, limit = MAX_BODY_BYTES): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 function json(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
@@ -196,8 +226,8 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     // Every request body here is a small JSON object. Refuse anything larger before it is read.
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (declared > MAX_BODY_BYTES) return json({ ok: false, error: "Request body is too large." }, 413);
-    const bodyText = await request.text();
-    if (new TextEncoder().encode(bodyText).byteLength > MAX_BODY_BYTES) return json({ ok: false, error: "Request body is too large." }, 413);
+    const bodyText = await readCappedText(request);
+    if (bodyText === null) return json({ ok: false, error: "Request body is too large." }, 413);
     // Only a JSON object is a body; null, arrays, numbers and strings read as empty so the field checks answer 400.
     const raw: unknown = (() => {
       try {

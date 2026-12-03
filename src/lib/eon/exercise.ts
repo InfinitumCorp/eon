@@ -23,7 +23,7 @@ export type Action = (
   | { op: "tick" }
   | { op: "reset"; role: Role }
 ) & {
-  /** Signed-in person (Cloudflare Access) behind the action. Kept in the log so replay attributes it again. */
+  /** Verified person (Cumulus ID email, or cid:<subject>) behind the action. Kept in the log so replay attributes it again. */
   by?: string;
   /** Wall-clock time the action was taken, ms. Not used by replay; dates the run. */
   at?: number;

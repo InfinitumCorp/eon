@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Exercise, MemoryStore } from "./exercise.ts";
-import { CLEARANCE_HEADER, PERSON_HEADER, handleEonRequest } from "./http.ts";
+import { CLEARANCE_HEADER, MAX_BODY_BYTES, PERSON_HEADER, handleEonRequest, readCappedText } from "./http.ts";
 
 /** Calls the HTTP contract directly, against a fresh in-memory exercise. */
 function call(method: string, path: string, opts: { body?: unknown; query?: string; headers?: Record<string, string> } = {}) {
@@ -148,4 +148,35 @@ test("GET: health answers 503 when the ledger no longer verifies, so a status-co
   const broken = await handleEonRequest(new Request("http://x/api/eon/health"), "health", exercise);
   assert.equal(broken.status, 503);
   assert.equal((await broken.json()).ok, false);
+});
+
+test("readCappedText: a chunked body with no declared length is cut off at the limit and the rest is never read", async () => {
+  let pulled = 0;
+  const chunks = Array.from({ length: 100 }, () => new Uint8Array(1024));
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = chunks[pulled++];
+      if (next) controller.enqueue(next);
+      else controller.close();
+    },
+  });
+  const request = new Request("http://x/api/eon/sweep", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+  assert.equal(await readCappedText(request, 4096), null);
+  assert.ok(pulled < 100, `reading stopped early (pulled ${pulled} of 100 chunks)`);
+});
+
+test("readCappedText: a body exactly at the limit is read whole, and an empty body is an empty string", async () => {
+  const exact = "a".repeat(64);
+  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: exact }), 64), exact);
+  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "" })), "");
+  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "é".repeat(3) })), "é".repeat(3), "multi-byte text decodes intact");
+});
+
+test("POST: the 8 KB limit is inclusive: a body of exactly MAX_BODY_BYTES is parsed, one byte more is a 413", async () => {
+  const pad = (n: number) => JSON.stringify({ role: "operator", note: "x".repeat(n) });
+  const base = pad(0).length;
+  const atLimit = pad(MAX_BODY_BYTES - base);
+  assert.equal(new TextEncoder().encode(atLimit).byteLength, MAX_BODY_BYTES);
+  assert.equal((await call("POST", "sweep", { body: atLimit, headers: OPERATOR })).status, 200);
+  assert.equal((await call("POST", "sweep", { body: pad(MAX_BODY_BYTES - base + 1), headers: OPERATOR })).status, 413);
 });
