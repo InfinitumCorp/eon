@@ -19,6 +19,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 ### Changed
 
 - Known path with the wrong method: 405 with an `Allow` header. Unknown path: 404.
+- **Breaking for probes:** the bare `/health` route is removed. Use `/api/eon/health` (or `HEAD /api/eon/health`). Any path outside `/api/` answers 404 before any limit or token check.
 - A POST body is capped at 8 KB (413 above that). The Labyrinth relay accepts up to 2 MiB; the Assurance normalizer up to 1 MiB.
 - Labyrinth relay: a malformed body is a 400, not a 502. The relay forwards only the nine commands the thin client sends.
 - Unexpected server errors answer a fixed message with status 500. The detail goes to the Worker log only.
@@ -37,8 +38,8 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Verified
 
-- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (186 tests) pass locally.
-- A fresh clone of the branch with `npm ci` passes the same four gates.
+- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (187 tests) pass locally.
+- A fresh clone of the branch with `npm ci` passes the same four gates (re-run on 6047245).
 - CI on pull request #7 passes every step.
 
 ### Not in this release

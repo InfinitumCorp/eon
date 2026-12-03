@@ -11,8 +11,8 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (186 pass) pass on this branch.
-- [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (run 3 Dec 2026, in a scratch directory, not the worktree).
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (187 pass) pass on this branch.
+- [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
 - [x] Secret scan and MIL rule checks in `scripts/lint.ts` pass over 82 tracked files: no `.env` or keys, and no analytics, ads, tag managers or other identity providers.
@@ -163,6 +163,13 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 - **Handoff record.** `handoff/eon_work.ts` named HEAD `3d3f8b0` and was eight commits behind. It now names `86da520` and lists the commits since, and `npm run handoff` regenerated the JavaScript and Python copies.
 - **Release notes.** `RELEASE-NOTES.md` at the repository root.
 - **CI on the branch.** Workflows run on pushes to `main` and on pull requests, so the branch had no run until pull request #7 was opened. That run is green (see Ship checklist).
+
+## Done in the final ship pass (3 Dec 2026, after 09:00 MSK)
+
+- **Bare `/health` removed, `/api/eon/health` only** (commit efe2581). Recorded as a breaking change in `RELEASE-NOTES.md`: probes must use `/api/eon/health`.
+- **Handoff record caught up** (commit e6ce865): `handoff/eon_work.ts` lists the commits since 86da520 and names HEAD efe2581; the JS and Python copies regenerated.
+- **`@types/node` 22.20.7** (commit 6047245), an in-range patch update. `npm audit` still 0 vulnerabilities.
+- **Not changed, by design:** `typescript` 7.0.2 and `@types/node` 26 exist, but the next major is a breaking change and is not taken without a decision.
 
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
