@@ -92,3 +92,24 @@ test("a malformed public key is refused without throwing", async () => {
   assert.equal(nonsense.ok, false, "a key that does not match the signatures never verifies");
   assert.ok(await publicKeyOf(exp));
 });
+
+test("a pinned key must match the file's key: the right key verifies, any other key is refused as a key mismatch", async () => {
+  const { exp } = await chain(3);
+  const pinned = await verifyExport(exp, { expectedPublicKey: exp.publicKey.toUpperCase() });
+  assert.equal(pinned.ok, true, "pin matches (case-insensitive)");
+  assert.equal(pinned.pinned, true);
+
+  // A whole chain rewritten and re-signed by a different instance still verifies against its own key, so the pin is what catches it.
+  const forged = await chain(3);
+  const wrong = await verifyExport(forged.exp, { expectedPublicKey: exp.publicKey });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.reason, "key-mismatch");
+  assert.equal(wrong.brokenAt, undefined, "no entry is blamed when the signer is the problem");
+});
+
+test("without a pin the result says the key inside the file was used, and the self-consistent forgery verifies", async () => {
+  const forged = await chain(2);
+  const unpinned = await verifyExport(forged.exp);
+  assert.equal(unpinned.ok, true, "a self-consistent file verifies against its own key");
+  assert.equal(unpinned.pinned, undefined, "no pin was given, so nothing is marked pinned");
+});

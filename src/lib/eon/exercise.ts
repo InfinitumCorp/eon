@@ -204,7 +204,15 @@ export class Exercise {
 
   /** Apply an action and append it to the log; on a storage failure drop memory. */
   private async commit(eon: Eon, action: Action): Promise<Outcome> {
-    const outcome = await applyAction(eon, action);
+    let outcome: Outcome;
+    try {
+      outcome = await applyAction(eon, action);
+    } catch (error) {
+      // An action that throws (for example a ledger refusal) was never logged, but it may have changed memory first.
+      // Drop memory so the next request rebuilds from the log, which is the only state anyone can verify.
+      this.eon = null;
+      throw error;
+    }
     try {
       await this.store.append(this.seq, action);
       if (this.seq === 0) this.startedAt = action.at ?? null;

@@ -75,6 +75,8 @@ export interface VerifyResult {
   ok: boolean;
   length: number;
   brokenAt?: number;
+  /** Set when the file is not signed by the pinned key, so no entry was checked against it. */
+  reason?: "key-mismatch";
 }
 
 /**
@@ -140,9 +142,17 @@ export interface LedgerExport {
  * Verify an exported ledger offline, against the public key it carries. Also
  * checks that the stated head is the last entry's hash.
  */
-export async function verifyExport(exp: LedgerExport): Promise<VerifyResult & { head?: string }> {
+export async function verifyExport(
+  exp: LedgerExport,
+  options: { expectedPublicKey?: string } = {},
+): Promise<VerifyResult & { head?: string; pinned?: true }> {
   if (!exp || !Array.isArray(exp.entries) || typeof exp.publicKey !== "string" || !HEX64.test(exp.publicKey)) {
     return { ok: false, length: 0, brokenAt: 0 };
+  }
+  // Without a pinned key this only proves the file agrees with the key inside it. A pinned key proves which instance signed it.
+  const pinned = options.expectedPublicKey !== undefined;
+  if (pinned && options.expectedPublicKey?.toLowerCase() !== exp.publicKey.toLowerCase()) {
+    return { ok: false, length: exp.entries.length, reason: "key-mismatch", pinned: true };
   }
   let key: CryptoKey;
   try {
@@ -151,10 +161,12 @@ export async function verifyExport(exp: LedgerExport): Promise<VerifyResult & { 
     return { ok: false, length: exp.entries.length, brokenAt: 0 };
   }
   const r = await verifyEntries(exp.entries, key);
-  if (!r.ok) return r;
+  // `pinned` is only added when a key was pinned, so the default result shape stays as it was.
+  const mark: { pinned?: true } = pinned ? { pinned: true } : {};
+  if (!r.ok) return { ...r, ...mark };
   const head = exp.entries.at(-1)?.hash ?? GENESIS;
-  if (exp.head !== head) return { ok: false, length: exp.entries.length, brokenAt: exp.entries.length };
-  return { ...r, head };
+  if (exp.head !== head) return { ok: false, length: exp.entries.length, brokenAt: exp.entries.length, ...mark };
+  return { ...r, head, ...mark };
 }
 
 export class Ledger {

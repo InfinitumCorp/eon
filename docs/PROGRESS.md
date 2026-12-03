@@ -65,6 +65,9 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Outbound calls time out.** The Cumulus ID and Access key fetches (5 s) and the Supabase REST calls (8 s) now carry a timeout and refuse redirects, so a stalled identity or database host cannot hold sign-in open. Tests in `src/lib/eon/outbound.test.ts`.
 - **End-to-end checks run by hand (3 Dec).** `npm run dev` serves `/`, `/wrist`, `/assurance` and the API. A live ledger downloaded from `/api/eon/ledger` verifies offline with `scripts/verify-ledger.ts` (120 entries). An edited copy is reported as broken at the edited entry, with exit code 1. `npm run handoff` leaves `handoff/` unchanged.
 
+- **Pinned ledger key.** `verifyExport(exp, { expectedPublicKey })` and `scripts/verify-ledger.ts <file> --public-key <hex>` refuse a file that a different key signed (`reason: "key-mismatch"`). Without a pin the verifier says it only checked the key inside the file. Tests in `ledger-hardening.test.ts`.
+- **A refused action resyncs memory.** If an action throws before it is logged (for example the ledger refuses its text), the exercise drops its in-memory state and rebuilds from the log on the next request. Test in `src/lib/eon/exercise.test.ts`.
+
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
 - **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.
