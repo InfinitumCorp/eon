@@ -30,6 +30,12 @@ test("GET: a missing wrist unit is a 400 and an unknown unit is a 404", async ()
   assert.equal((await call("GET", "wrist", { query: "unit=eon-99" })).status, 404);
 });
 
+test("GET: an over-long wrist unit is a 400 that says it is too long, not that it is missing", async () => {
+  const r = await call("GET", "wrist", { query: `unit=${"x".repeat(65)}` });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /too long/);
+});
+
 test("GET: operators are refused the ledger, the report and team-lead views with a 403", async () => {
   assert.equal((await call("GET", "ledger", { query: "role=teamlead", headers: OPERATOR })).status, 403);
   assert.equal((await call("GET", "report", { query: "role=teamlead", headers: OPERATOR })).status, 403);

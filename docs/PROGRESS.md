@@ -144,6 +144,12 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 - **Stable ledger signer (optional).** `EON_LEDGER_SEED` (Worker secret, base64, 32 bytes) derives the Ed25519 key, so the public key survives restarts and a pinned key keeps verifying. Unset keeps the per-instance key. `signer: stable | ephemeral` on health and ledger. Tests in `ledger-hardening.test.ts` (seed reproducibility, wrong length, verify against the seeded key, base64 decode).
 
+## Done in the 12-hour ship window (3 Dec 2026, probe pass)
+
+- **Over-long fields say so.** A wrist `unit` or POST field longer than its limit answered 400 "is required", which hid the real fault. It now says "is too long (at most N characters)". Test in `src/lib/eon/http.test.ts`. Tests: 198 pass.
+- **Edge-case probe of the Worker.** About 30 malformed requests (bad roles, bad JSON, arrays, wrong methods, unknown paths, unknown units and tracks, prototype-named fields) answered 400, 403, 404, 405 or 409 with fixed messages, never 500. No further change needed.
+- **Still waiting on William (not changed here):** team-lead grant routes (needs the grant decision in the queue), the Labyrinth Access check (decision a/b/c in the queue), and the incremental ledger verify (keep or incremental).
+
 ## Done in the 12-hour ship build (3 Dec 2026, from 08:15 MSK)
 
 - **Page scripts allowed by hash, not `'unsafe-inline'` (`src/lib/eon/csp.ts`).** The `/`, `/wrist` and `/assurance` CSP hashes each inline `<script>` block (SHA-256 of the served bytes) and allows only those. A page with a script tag that is not a plain inline block is refused at build of the header, so it cannot silently fail. Tests in `src/lib/eon/csp.test.ts` compare the hashes with the bytes the Worker serves. Styles keep `'unsafe-inline'` (see Known and accepted).

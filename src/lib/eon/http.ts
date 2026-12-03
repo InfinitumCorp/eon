@@ -34,7 +34,8 @@ function role(value: unknown): Role {
 }
 
 function text(value: unknown, field: string, max = 64): string {
-  if (typeof value !== "string" || !value.trim() || value.length > max) throw new BadRequest(`${field} is required.`);
+  if (typeof value !== "string" || !value.trim()) throw new BadRequest(`${field} is required.`);
+  if (value.length > max) throw new BadRequest(`${field} is too long (at most ${max} characters).`);
   return value.trim();
 }
 
