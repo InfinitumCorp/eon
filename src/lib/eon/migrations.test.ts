@@ -41,12 +41,15 @@ function columnsOf(table: string): string[] {
   const m = new RegExp(String.raw`create table eon\.${table} \(([\s\S]*?)\n\);`).exec(sql);
   assert.ok(m, `${table} is created by a migration`);
   // A column line starts with a name at the top level; constraints and comments are skipped.
-  return [...m[1].matchAll(/^\s{2}([a-z_]+)\s/gm)].map((c) => c[1]).filter((c) => !["primary", "unique", "check", "constraint"].includes(c));
+  const created = [...m[1].matchAll(/^\s{2}([a-z_]+)\s/gm)].map((c) => c[1]).filter((c) => !["primary", "unique", "check", "constraint"].includes(c));
+  // Columns added later by an alter table migration count too.
+  const added = [...sql.matchAll(new RegExp(String.raw`alter table eon\.${table}\s+add column\s+([a-z_]+)`, "g"))].map((c) => c[1]);
+  return [...created, ...added];
 }
 
 test("the columns the Worker writes to exercise_runs exist in the migration", () => {
   const cols = columnsOf("exercise_runs");
-  for (const field of ["exercise", "started_at", "ended_at", "reason", "ticks", "ledger_length", "ledger_head", "ledger_ok", "ended_by"]) {
+  for (const field of ["exercise", "started_at", "ended_at", "reason", "ticks", "ledger_length", "ledger_head", "ledger_ok", "ended_by", "run_key"]) {
     assert.ok(cols.includes(field), `exercise_runs.${field} is missing`);
   }
 });

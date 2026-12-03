@@ -14,6 +14,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 - The Labyrinth relay is capped per person as well as per address.
 - Security headers on every answer: a strict `content-security-policy` on API answers, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `cross-origin-resource-policy: same-origin`, `referrer-policy: no-referrer`.
 - Optional stable ledger signing key from the `EON_LEDGER_SEED` secret.
+- Run archive is idempotent: each finished run carries a `run_key` (migration `20261203120000`, to apply with the other eon migrations), so a retried write cannot add a duplicate. Timeouts, network errors, 429 and 5xx retry up to three tries.
 - Team-lead grant audit table (`eon.team_lead_grants`) and the `recordGrant` / `recordRevoke` helpers. No route calls them yet.
 - `HEAD` answers the same status as `GET` on read routes, with no body, so uptime probes see the real answer.
 - Route-level HTTP tests for the 400, 403, 404, 405, 409, 413 and 429 answers.
@@ -40,7 +41,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Verified
 
-- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (188 tests) pass locally.
+- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (193 tests) pass locally.
 - A fresh clone of the branch with `npm ci` passes the same four gates (re-run on 6047245).
 - CI on pull request #7 passes every step.
 
@@ -58,4 +59,5 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 2. `CUMULUS_ID_AUDIENCE`: this product's client id in the Cumulus ID realm (`wrangler.toml`).
 3. A Cloudflare Rate Limiting rule on `/api/*`, as a second layer to the per-isolate limits.
 4. `EON_LEDGER_SEED` (generated and set by a person), if a stable public key is wanted.
+5. Apply `supabase/migrations/20261203120000_eon_exercise_run_key.sql` (run key for the run archive) with the other eon migrations, once approved.
 5. `SUPABASE_SERVICE_ROLE_KEY` and the `eon` migrations, if the shared archive and roster are wanted.

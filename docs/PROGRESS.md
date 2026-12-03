@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (188 pass) pass on this branch.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (193 pass) pass on this branch.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
@@ -45,7 +45,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 188 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 193 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
