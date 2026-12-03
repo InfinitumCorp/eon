@@ -48,6 +48,7 @@ let cache: { url: string; at: number; keys: CumulusJwk[]; forcedAt: number } | n
 /** Tests only: forget cached realm keys. */
 export function resetCumulusIdCache(): void {
   cache = null;
+  pendingFetch = null;
 }
 
 const defaultFetcher: JwksFetcher = async (url) => {
@@ -55,6 +56,18 @@ const defaultFetcher: JwksFetcher = async (url) => {
   if (!res.ok) throw new Error(`Cumulus ID keys returned ${res.status}.`);
   return (await res.json()) as { keys: CumulusJwk[] };
 };
+
+/** The key fetch in progress, if any. Sign-ins that arrive while it runs wait for it instead of starting their own. */
+let pendingFetch: { url: string; promise: Promise<{ keys: CumulusJwk[] }> } | null = null;
+
+function fetchKeysOnce(url: string, fetchKeys: JwksFetcher): Promise<{ keys: CumulusJwk[] }> {
+  if (pendingFetch && pendingFetch.url === url) return pendingFetch.promise;
+  const promise: Promise<{ keys: CumulusJwk[] }> = fetchKeys(url).finally(() => {
+    if (pendingFetch?.promise === promise) pendingFetch = null;
+  });
+  pendingFetch = { url, promise };
+  return promise;
+}
 
 /** Realm signing keys for this issuer. Cached for ten minutes; refetched once for an unknown kid. */
 async function keysFor(issuer: string, fetchKeys: JwksFetcher, now: number, force: boolean): Promise<CumulusJwk[]> {
@@ -64,7 +77,7 @@ async function keysFor(issuer: string, fetchKeys: JwksFetcher, now: number, forc
   if (current && fresh && !force) return current.keys;
   // A forced refetch is rate-limited: inside the window the cached keys answer, and an unknown kid is simply refused.
   if (current && fresh && force && current.forcedAt !== 0 && now - current.forcedAt < FORCE_MIN_INTERVAL_MS) return current.keys;
-  const body = await fetchKeys(url);
+  const body = await fetchKeysOnce(url, fetchKeys);
   const forcedAt = force ? now : (current?.forcedAt ?? 0);
   cache = { url, at: now, keys: Array.isArray(body.keys) ? body.keys : [], forcedAt };
   return cache.keys;

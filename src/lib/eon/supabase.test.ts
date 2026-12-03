@@ -49,6 +49,15 @@ test("every request targets the eon schema with the service-role key", async () 
   assert.equal(c.headers.get("authorization"), `Bearer ${KEY}`);
 });
 
+test("requests that arrive during one roster refresh share that single Supabase call", async () => {
+  const { calls, fetcher } = fakeSupabase(["lead@x.io"]);
+  const db = new EonDb({ url: URL_OK, serviceKey: KEY }, fetcher);
+  const cache = new TeamLeadCache(60_000);
+  const answers = await Promise.all([1, 2, 3, 4, 5].map(() => cache.get(db, 0)));
+  for (const a of answers) assert.deepEqual(a, ["lead@x.io"]);
+  assert.equal(calls.length, 1, "five concurrent requests, one roster call");
+});
+
 test("the roster cache serves the last good list when Supabase fails, and never widens access", async () => {
   const good = fakeSupabase(["a@x.io"]);
   const cache = new TeamLeadCache(60_000);

@@ -149,6 +149,17 @@ export class TeamLeadCache {
 
   async get(db: EonDb, now = Date.now()): Promise<string[]> {
     if (this.leads && now - this.at < this.ttlMs) return this.trusted(now);
+    // Requests that arrive while a refresh is in flight wait for that one call, not each their own.
+    this.inflight ??= this.refresh(db, now).finally(() => {
+      this.inflight = null;
+    });
+    await this.inflight;
+    return this.trusted(now);
+  }
+
+  private inflight: Promise<void> | null = null;
+
+  private async refresh(db: EonDb, now: number): Promise<void> {
     try {
       this.leads = await db.teamLeads();
       this.at = now;
@@ -157,7 +168,6 @@ export class TeamLeadCache {
       // Retry on the next request after a short pause.
       this.at = now - this.ttlMs + 5_000;
     }
-    return this.trusted(now);
   }
 
   /** The last good roster, unless it is too old to trust. */

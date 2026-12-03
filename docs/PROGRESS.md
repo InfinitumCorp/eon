@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 160 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 162 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -41,6 +41,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Labyrinth relay forwards only the client's commands.** The relay refuses an action that is not one of the nine the thin client sends (`LABYRINTH_ACTIONS`) with a 400 before the central service sees it. Test in `labyrinth.test.ts`.
 
 - **Lint fails on a test file that npm test does not run.** `scripts/lint.ts` checks every tracked `*.test.ts` against the `test` script in `package.json`. The Assurance tests had been left out of it once without any signal.
+
+- **One roster call and one key fetch per burst.** Requests that arrive while the team-lead roster is refreshing wait for that one Supabase call (`TeamLeadCache`), and sign-ins that arrive while the realm keys are being fetched share that fetch (`cumulus-id.ts`). Before, a burst after expiry made one call per request. Tests in `supabase.test.ts` and `cumulus-id.test.ts`.
 
 ## Open items (need a person)
 
@@ -97,6 +99,7 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 - **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).
 
 - **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.
+- **Run archive is best effort.** A finished run that fails to reach `eon.exercise_runs` is logged and not retried, so the row is lost. A retry needs an idempotency key on the table first (there is none today), or a duplicate row would appear each time a write succeeded but its answer was lost. Say whether to add the key and a retry.
 - **Team-lead grants.** `eon.team_lead_grants` and `EonDb.recordGrant`/`recordRevoke` exist, but no route calls them. Waiting on the decision about how leads are added.
 
 ## Next

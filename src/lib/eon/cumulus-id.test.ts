@@ -29,6 +29,21 @@ async function token(claims: Record<string, unknown>, opts: { key?: { kid: strin
 
 const keys = async () => ({ keys: [signer.jwk] });
 
+test("sign-ins that arrive together share one realm key fetch", async () => {
+  resetCumulusIdCache();
+  let calls = 0;
+  const slow = async () => {
+    calls++;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return { keys: [signer.jwk] };
+  };
+  const tokens = await Promise.all([token({}), token({}), token({}), token({})]);
+  const results = await Promise.all(tokens.map((t) => verifyCumulusIdToken(t, cfg, slow)));
+  assert.ok(results.every((r) => r.ok));
+  assert.equal(calls, 1, "four concurrent sign-ins, one key fetch");
+  resetCumulusIdCache();
+});
+
 test("a valid Cumulus ID token names the person, with a lower-cased email", async () => {
   const r = await verifyCumulusIdToken(await token({}), cfg, keys);
   assert.deepEqual(r, { ok: true, subject: "user-1", email: "person@example.com", emailVerified: true });
