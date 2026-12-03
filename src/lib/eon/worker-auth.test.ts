@@ -95,3 +95,12 @@ test("GET /api/eon/me reports the verified person and clearance", async () => {
   const local = await (await worker.fetch(new Request("http://x/api/eon/me"), {})).json();
   assert.equal(local.viewer, null);
 });
+
+test("the Assurance API needs a Cumulus ID sign-in too; its catalog answers a signed-in person", async () => {
+  resetCumulusIdCache();
+  const refused = await worker.fetch(new Request("http://x/api/assurance/catalog"), cid);
+  assert.equal(refused.status, 401);
+  const ok = await worker.fetch(new Request("http://x/api/assurance/catalog", { headers: await bearer({ email: "op@example.com" }) }), cid);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).mode, "report-review");
+});

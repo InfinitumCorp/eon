@@ -10,7 +10,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | Command | What it checks |
 |---|---|
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
-| `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or Amazon Cognito), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
+| `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
 | `npm test` | 96 tests: exercise, HTTP contract, ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
 
