@@ -19,6 +19,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 - [x] Every `/api/*` route needs a Cumulus ID access token (the Labyrinth relay keeps its legacy Access check, see below). Unknown paths answer 404 and known paths with the wrong method answer 405.
 - [x] Request limits and headers (see "Done in the ship-readiness pass").
 - [x] Release notes in `RELEASE-NOTES.md`.
+- [x] Fresh clone re-check on 3 Dec 2026, commit 81f14dc: a clean `git clone` of `feat/eon-mil-backend-12h` into a scratch directory, then `npm ci`, `npm run typecheck`, `typecheck:labyrinth`, `lint`, `build` and `npm test` (188 pass, 0 fail). Audit still 0 vulnerabilities.
 
 **Still needs William (none of these is done by code alone)**
 
