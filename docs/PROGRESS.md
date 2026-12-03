@@ -44,6 +44,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 
 - **One roster call and one key fetch per burst.** Requests that arrive while the team-lead roster is refreshing wait for that one Supabase call (`TeamLeadCache`), and sign-ins that arrive while the realm keys are being fetched share that fetch (`cumulus-id.ts`). Before, a burst after expiry made one call per request. Tests in `supabase.test.ts` and `cumulus-id.test.ts`.
 
+- **Calibration claim matched to the run.** `npm run calibrate` (100 seeds, 5,100 fixes) measures 97.3% inside the 95% ellipse, not the 96% the README stated. The README now says 97.3% and the date of the run.
+
 ## Open items (need a person)
 
 - **`CUMULUS_ID_AUDIENCE` is not set.** It is this product's client id in the Cumulus ID realm and is not in the repo. Until it is set, the deployed Worker answers 503. Set it as a `wrangler.toml` var (not a secret) once issued.

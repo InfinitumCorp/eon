@@ -22,7 +22,7 @@ Product page: https://infinitum-corporation.vercel.app/products/eon
 | Capability | In the exercise |
 |---|---|
 | Electronic support | Each wearer senses synthetic emitters with a log-distance path-loss model, takes a bearing (3° σ) and classifies the signal with an on-device nearest-centroid classifier. |
-| Cooperative geolocation | Bearings shared by two or more wearers are fused by range-weighted least squares. Each fix carries a 95% error radius; over 100 seeds, 96% of true positions fall inside it (`npm run calibrate`). |
+| Cooperative geolocation | Bearings shared by two or more wearers are fused by range-weighted least squares. Each fix carries a 95% error radius; over 100 seeds (5,100 fixes), 97.3% of true positions fall inside it (`npm run calibrate`, measured 3 Dec 2026). |
 | Electronic protection | In-band noise rise is measured on every path of the ÆTHER™ MIL team link. Under jamming a wearer hops to the clearest usable path, then returns to primary once it is clear. |
 | Resilient navigation | GNSS is checked against inertial. A spoofed fix is caught and the wearer holds position on inertial. |
 | Signature control | Normal, reduced and silent EMCON profiles. Each wearer shows how far away their own emissions can be picked up. Silent wearers hold detections and release them when they speak again. |
