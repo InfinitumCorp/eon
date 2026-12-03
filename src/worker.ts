@@ -76,7 +76,7 @@ let leadCache = new TeamLeadCache();
 
 /** Requests per minute, per client address, before any sign-in is checked. */
 const ADDRESS_PER_MINUTE = 600;
-/** Reads per minute, per signed-in person. The console polls once a second, so this leaves room for several tabs. */
+/** Reads per minute, per signed-in person. The console polls every five seconds and a wrist display every three, so this leaves room for several tabs. */
 const PERSON_READS_PER_MINUTE = 240;
 /** Writes (POST) per minute, per signed-in person. */
 const PERSON_WRITES_PER_MINUTE = 60;

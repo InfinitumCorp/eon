@@ -181,7 +181,7 @@ export const WORK: readonly WorkItem[] = [
   {
     name: "Checkable ledger export",
     done: true,
-    detail: "The team lead downloads the ledger with its Ed25519 public key; scripts/verify-ledger.ts checks it offline. The key is per instance; a restart re-signs, the hash chain is unchanged.",
+    detail: "The team lead downloads the ledger with its Ed25519 public key; scripts/verify-ledger.ts checks it offline. The key is per instance unless EON_LEDGER_SEED is set, in which case it is stable across restarts. A restart without a seed re-signs; the hash chain is unchanged.",
   },
   { name: "Durable exercise", done: true, detail: "One Durable Object. The action log replays after a restart or deploy." },
   { name: "Identity and roles", done: true, detail: "Cumulus ID access token verified in the Worker. Verified email on every decision. Team lead locked to TEAM_LEADS or the roster by verified email." },
@@ -208,7 +208,7 @@ export const WORK: readonly WorkItem[] = [
   {
     name: "ODIN°™ pulls the feed",
     done: false,
-    detail: "ODIN°™ is not deployed and does not call the feed yet. It would pull with a Cloudflare Access service token.",
+    detail: "ODIN°™ is not deployed and does not call the feed yet. It would pull with a Cumulus ID access token for a service account in the realm. A Cloudflare Access service token no longer opens the feed (it is behind Cumulus ID on this branch).",
   },
   { name: "Real device checks", done: false, detail: "No native wearable firmware or app. Integrity signals are scripted." },
   {
