@@ -91,7 +91,8 @@ export async function verifyAccessJwt(
   if (typeof claims.nbf === "number" && claims.nbf > seconds + 60) return { ok: false, error: "Access token is not valid yet." };
 
   // People carry an email; service tokens carry a common name.
-  const who = typeof claims.email === "string" ? claims.email : typeof claims.common_name === "string" ? `service:${claims.common_name}` : null;
+  // An empty email or common name names no one.
+  const who = typeof claims.email === "string" && claims.email.trim() ? claims.email : typeof claims.common_name === "string" && claims.common_name.trim() ? `service:${claims.common_name}` : null;
   if (!who) return { ok: false, error: "Access token names no one." };
   return { ok: true, email: who.slice(0, 254) };
 }

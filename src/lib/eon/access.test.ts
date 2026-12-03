@@ -79,3 +79,10 @@ test("Access tokens: an unknown key id triggers one refetch, for key rotation", 
   assert.equal((await verifyAccessJwt(await token({ email: "a@example.com" }, rotated), cfg, fetcher)).ok, true);
   assert.equal(fetches, 2);
 });
+
+test("Access tokens: a token with a blank email or common name names no one", async () => {
+  const blank = await verifyAccessJwt(await token({ email: "   " }), cfg, certs([signer.jwk]).fetcher);
+  assert.deepEqual(blank, { ok: false, error: "Access token names no one." });
+  const none = await verifyAccessJwt(await token({ common_name: "" }), cfg, certs([signer.jwk]).fetcher);
+  assert.equal(none.ok, false);
+});
