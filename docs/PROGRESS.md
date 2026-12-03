@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 140 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 143 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -62,6 +62,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Assurance tests run.** `src/assurance/assurance.test.ts` (and so the OpenClaw™ plugin test) was not in `npm test`, and its Access-gate test was stale. The test now checks the Cumulus ID gate: a Cloudflare deployment with no realm answers 503, a request with no token answers 401, and the `/assurance` page shell stays public.
 - **Unexpected errors do not leak.** An error that is not a 400 or 403 now answers a fixed `The exercise backend failed.` (500). The detail goes to the Worker log only.
 - **Body-limit tests.** Chunked cut-off, the inclusive 8 KB boundary, multi-byte text, and empty bodies.
+- **Outbound calls time out.** The Cumulus ID and Access key fetches (5 s) and the Supabase REST calls (8 s) now carry a timeout and refuse redirects, so a stalled identity or database host cannot hold sign-in open. Tests in `src/lib/eon/outbound.test.ts`.
+- **End-to-end checks run by hand (3 Dec).** `npm run dev` serves `/`, `/wrist`, `/assurance` and the API. A live ledger downloaded from `/api/eon/ledger` verifies offline with `scripts/verify-ledger.ts` (120 entries). An edited copy is reported as broken at the edited entry, with exit code 1. `npm run handoff` leaves `handoff/` unchanged.
 
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
