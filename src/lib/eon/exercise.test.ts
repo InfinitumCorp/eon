@@ -20,3 +20,34 @@ test("an action the ledger refuses is not logged and leaves live state equal to 
     "the live picture matches a fresh replay of the log",
   );
 });
+
+test("a clock tick that fails to commit still books the next tick, so a running clock does not stop for good", async () => {
+  const inner = new MemoryStore();
+  let failNextTick = false;
+  const store = {
+    load: () => inner.load(),
+    append: async (seq: number, action: Parameters<MemoryStore["append"]>[1]) => {
+      if (action.op === "tick" && failNextTick) {
+        failNextTick = false;
+        throw new Error("storage unavailable");
+      }
+      return inner.append(seq, action);
+    },
+    clear: () => inner.clear(),
+  };
+  const armed: number[] = [];
+  let cleared = 0;
+  const scheduler = {
+    set: async (atMs: number) => void armed.push(atMs),
+    clear: async () => void (cleared += 1),
+  };
+  const live = new Exercise(store, 7, scheduler);
+  assert.equal((await live.act({ op: "clock", role: "teamlead", on: true })).status, 200);
+  const before = armed.length;
+  failNextTick = true;
+  await assert.rejects(live.tick(), /storage unavailable/);
+  assert.ok(armed.length > before, "the next tick is booked after the failed one");
+  assert.equal(cleared, 0, "a running clock is not cleared by the failure");
+  // The rebuilt exercise keeps ticking on the next alarm.
+  assert.ok(await live.tick(), "the next tick runs");
+});

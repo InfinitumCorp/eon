@@ -199,10 +199,14 @@ export class Exercise {
         await this.scheduler?.clear();
         return null;
       }
-      const outcome = await this.commit(eon, { op: "tick", at: this.now() });
-      await this.schedule(eon);
-      if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
-      return outcome;
+      try {
+        const outcome = await this.commit(eon, { op: "tick", at: this.now() });
+        if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
+        return outcome;
+      } finally {
+        // Book the next tick even when this one failed to commit. Otherwise a storage error would stop a running clock for good.
+        await this.schedule(eon);
+      }
     });
   }
 
