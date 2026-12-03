@@ -143,6 +143,8 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 ## Done in the 12-hour ship build (3 Dec 2026, from 08:15 MSK)
 
+- **One API surface.** The bare `/health` route is gone. The exercise lives only under `/api/eon/*` (and `/api/assurance/*` for Assurance), so `/health` answers 404 like any unknown path. Any path outside `/api/` now answers 404 before the per-address limit or any token check runs, so an unknown path costs no signature work. Test in `worker-auth.test.ts`; the Worker tests that probed `/health` now probe `/api/eon/health`.
+
 - **Rate limiter evicts the least recently used key.** When the per-address or per-person map was full, a key whose window had reopened kept its old place, so an active key could be evicted as "oldest". The map is now kept in recency order. Test in `rate-limit.test.ts` fails on the old code and passes on the fix.
 - **Local smoke run.** `npm run dev` answers the console, picture, wrist, ODIN feed, ledger, report, `/me`, sweep, clock and reset routes as expected (200s), an unknown route as 404, and a non-JSON body as 400.
 - **Handoff record regenerates with no drift.** `npm run handoff` reproduces the committed `handoff/` files exactly.

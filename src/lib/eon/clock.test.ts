@@ -137,6 +137,6 @@ test("HTTP: POST /clock validates its body; the Durable Object's alarm drives th
   assert.ok(alarm && alarm > Date.now(), "an alarm is booked");
   await object.alarm();
   await object.alarm();
-  const health = await (await worker.fetch(new Request("http://x/health", { headers: lead }), env)).json();
+  const health = await (await worker.fetch(new Request("http://x/api/eon/health", { headers: lead }), env)).json();
   assert.equal(health.tick, 2);
 });

@@ -409,7 +409,7 @@ test("the Worker routes the API to one Durable Object and serves the console", a
   const auth = { authorization: `Bearer ${await cidToken({ email: "op@example.com" }, realm)}` };
   const sweep = await worker.fetch(new Request("http://x/api/eon/sweep", { method: "POST", headers: auth, body: JSON.stringify({ role: "operator" }) }), env);
   assert.equal(sweep.status, 200);
-  const health = await (await worker.fetch(new Request("http://x/health", { headers: auth }), env)).json();
+  const health = await (await worker.fetch(new Request("http://x/api/eon/health", { headers: auth }), env)).json();
   assert.equal(health.tick, 1);
   assert.deepEqual([...new Set(names)], ["QUIETFIELD"]);
   assert.equal(storage.map.size, 1);

@@ -37,6 +37,17 @@ test("Cumulus ID: API requests without a valid token are refused with 401", asyn
   assert.equal(cfAccessOnly.status, 401, "Cloudflare Access alone is not a sign-in for this product");
 });
 
+test("only /api/eon/* and /api/assurance/* are routes: other paths are 404 before any sign-in is checked", async () => {
+  resetCumulusIdCache();
+  let keyFetches = 0;
+  const counting = { ...cid, CUMULUS_ID_KEYS: async () => { keyFetches += 1; return { keys: [signer.jwk] }; } };
+  for (const path of ["/health", "/eon/health", "/whatever"]) {
+    const res = await worker.fetch(new Request(`http://x${path}`, { headers: await bearer({ email: "lead@example.com" }) }), counting);
+    assert.equal(res.status, 404, `${path} is not a route`);
+  }
+  assert.equal(keyFetches, 0, "an unknown path verifies no token");
+});
+
 test("Cumulus ID: a verified lead email is team lead; an unverified one is not", async () => {
   resetCumulusIdCache();
   const lead = await worker.fetch(

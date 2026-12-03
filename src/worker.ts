@@ -205,8 +205,8 @@ const PAGE_HEADERS = {
   "referrer-policy": "no-referrer",
 };
 
+/** The exercise path under /api/eon, or null for any other path. The only exercise route is /api/eon/*. */
 function splatOf(url: URL): string | null {
-  if (url.pathname === "/health") return "health";
   if (url.pathname === PREFIX || url.pathname.startsWith(`${PREFIX}/`)) return url.pathname.slice(PREFIX.length).replace(/^\//, "");
   return null;
 }
@@ -276,11 +276,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   // HEAD gets the same headers with no body, so a monitor probing a public page is not answered 401.
   const page = request.method === "GET" || request.method === "HEAD" ? PAGES[url.pathname] : undefined;
   if (page) return new Response(request.method === "HEAD" ? null : page, { headers: PAGE_HEADERS });
-  // Every API request is counted per client address before any token is checked, so a flood cannot make the Worker verify tokens without end.
-  if (url.pathname.startsWith("/api/")) {
-    const address = addressLimit.take(clientAddress(request));
-    if (!address.ok) return limited(address.retryAfterSec);
+  // Anything outside /api/ is not a route: answer 404 before any token is checked, so an unknown path costs no signature work.
+  if (!url.pathname.startsWith("/api/")) {
+    return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
+  // Every API request is counted per client address before any token is checked, so a flood cannot make the Worker verify tokens without end.
+  const address = addressLimit.take(clientAddress(request));
+  if (!address.ok) return limited(address.retryAfterSec);
   if (url.pathname === "/api/labyrinth") {
     // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
     const access = await identify(request, env, "access");
