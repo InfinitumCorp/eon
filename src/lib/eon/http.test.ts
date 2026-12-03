@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Exercise, MemoryStore } from "./exercise.ts";
+import { CLEARANCE_HEADER, PERSON_HEADER, handleEonRequest } from "./http.ts";
+
+/** Calls the HTTP contract directly, against a fresh in-memory exercise. */
+function call(method: string, path: string, opts: { body?: unknown; query?: string; headers?: Record<string, string> } = {}) {
+  const exercise = new Exercise(new MemoryStore());
+  const url = `http://x/api/eon/${path}${opts.query ? `?${opts.query}` : ""}`;
+  const init: RequestInit = { method, headers: { ...(opts.headers ?? {}) } };
+  if (opts.body !== undefined) {
+    init.body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
+    (init.headers as Record<string, string>)["content-type"] = "application/json";
+  }
+  return handleEonRequest(new Request(url, init), path.split("?")[0], exercise);
+}
+
+const LEAD = { [CLEARANCE_HEADER]: "teamlead" };
+const OPERATOR = { [CLEARANCE_HEADER]: "operator" };
+
+test("GET: a missing or unknown role is a 400", async () => {
+  assert.equal((await call("GET", "picture")).status, 400);
+  assert.equal((await call("GET", "picture", { query: "role=admin" })).status, 400);
+  assert.equal((await call("GET", "ledger", { query: "role=nobody", headers: LEAD })).status, 400);
+});
+
+test("GET: a missing wrist unit is a 400 and an unknown unit is a 404", async () => {
+  assert.equal((await call("GET", "wrist")).status, 400);
+  assert.equal((await call("GET", "wrist", { query: "unit=eon-99" })).status, 404);
+});
+
+test("GET: operators are refused the ledger, the report and team-lead views with a 403", async () => {
+  assert.equal((await call("GET", "ledger", { query: "role=teamlead", headers: OPERATOR })).status, 403);
+  assert.equal((await call("GET", "report", { query: "role=teamlead", headers: OPERATOR })).status, 403);
+  assert.equal((await call("GET", "picture", { query: "role=teamlead", headers: OPERATOR })).status, 403);
+  assert.equal((await call("GET", "ledger", { query: "role=operator", headers: LEAD })).status, 403, "the ledger is team lead only even for a lead");
+});
+
+test("GET: cleared team leads read the ledger, report and picture", async () => {
+  assert.equal((await call("GET", "ledger", { query: "role=teamlead", headers: LEAD })).status, 200);
+  assert.equal((await call("GET", "report", { query: "role=teamlead", headers: LEAD })).status, 200);
+  assert.equal((await call("GET", "picture", { query: "role=operator", headers: OPERATOR })).status, 200);
+});
+
+test("unknown paths are a 404 for both GET and POST", async () => {
+  assert.equal((await call("GET", "nope")).status, 404);
+  assert.equal((await call("POST", "nope", { body: { role: "operator" } })).status, 404);
+  assert.equal((await call("PUT", "sweep", { body: { role: "operator" } })).status, 404, "only GET and POST are routed");
+});
+
+test("POST: a body that is not JSON is read as empty, so the role is missing and the answer is a 400", async () => {
+  assert.equal((await call("POST", "sweep", { body: "{not json" })).status, 400);
+});
+
+test("POST: bad field values are a 400 before any action runs", async () => {
+  assert.equal((await call("POST", "sweep", { body: {} })).status, 400);
+  assert.equal((await call("POST", "emcon", { body: { role: "teamlead", unitId: "eon-1", profile: "loud" }, headers: LEAD })).status, 400);
+  assert.equal((await call("POST", "engagements", { body: { role: "operator", track: "x", method: "jam" } })).status, 400);
+  assert.equal((await call("POST", "decisions", { body: { role: "teamlead", engagementId: "e1", decision: "maybe" }, headers: LEAD })).status, 400);
+  assert.equal((await call("POST", "scan", { body: { role: "operator", unitId: "eon-1", mode: "fast" } })).status, 400);
+  assert.equal((await call("POST", "quarantine", { body: { role: "teamlead", unitId: "eon-1", on: "yes" }, headers: LEAD })).status, 400);
+  assert.equal((await call("POST", "clock", { body: { role: "teamlead", on: "true" }, headers: LEAD })).status, 400);
+  assert.equal((await call("POST", "ack", { body: { role: "operator" } })).status, 400);
+});
+
+test("POST: a team-lead-only action sent by an operator sign-in is refused with a 403 before it runs", async () => {
+  for (const path of ["emcon", "decisions", "quarantine", "clock", "reset"]) {
+    const body = { role: "teamlead", unitId: "eon-1", profile: "silent", engagementId: "e1", decision: "approve", on: true };
+    const r = await call("POST", path, { body, headers: OPERATOR });
+    assert.equal(r.status, 403, `${path} must be refused for an operator sign-in`);
+  }
+});
+
+test("POST: an operator's attempt at a team-lead action in the body is a 403", async () => {
+  assert.equal((await call("POST", "emcon", { body: { role: "operator", unitId: "eon-1", profile: "silent" } })).status, 403);
+  assert.equal((await call("POST", "reset", { body: { role: "operator" } })).status, 403);
+  assert.equal((await call("POST", "clock", { body: { role: "operator", on: true } })).status, 403);
+});
+
+test("POST: ordinary operator actions succeed with a 200 for a known unit", async () => {
+  assert.equal((await call("POST", "sweep", { body: { role: "operator" }, headers: OPERATOR })).status, 200);
+  assert.equal((await call("POST", "scan", { body: { role: "operator", unitId: "eon-1", mode: "economy" }, headers: OPERATOR })).status, 200);
+  assert.equal((await call("POST", "battery", { body: { role: "operator", unitId: "eon-1" }, headers: OPERATOR })).status, 200);
+});
+
+test("POST: an unknown unit or alert is a 404 and an unknown engagement is a 409", async () => {
+  assert.equal((await call("POST", "battery", { body: { role: "operator", unitId: "eon-99" } })).status, 404);
+  assert.equal((await call("POST", "ack", { body: { role: "operator", alertId: "nope" } })).status, 404);
+  assert.equal((await call("POST", "decisions", { body: { role: "teamlead", engagementId: "nope", decision: "approve" }, headers: LEAD })).status, 409);
+});
+
+test("POST: an engagement on a track that is not there is refused with a 409", async () => {
+  assert.equal((await call("POST", "engagements", { body: { role: "operator", track: "no-such-track", method: "disrupt" }, headers: OPERATOR })).status, 409);
+});
+
+test("POST: a team lead with no clearance header (a local run) is not refused", async () => {
+  assert.equal((await call("POST", "emcon", { body: { role: "teamlead", unitId: "eon-1", profile: "reduced" } })).status, 200);
+});
+
+test("the person header is attached to actions and echoed to the viewer", async () => {
+  const r = await call("GET", "picture", { query: "role=operator", headers: { ...OPERATOR, [PERSON_HEADER]: "op@example.com" } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).viewer, "op@example.com");
+});
