@@ -81,8 +81,18 @@ export class EonDb {
     // PostgREST picks the schema from these; the `eon` schema must be exposed in the project's API settings.
     headers.set("accept-profile", "eon");
     headers.set("content-profile", "eon");
-    const res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers });
-    if (!res.ok) throw new Error(`Supabase ${init.method ?? "GET"} ${path.split("?")[0]} failed: ${res.status}`);
+    const where = `${init.method ?? "GET"} ${path.split("?")[0]}`;
+    let res: Response;
+    try {
+      res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers });
+    } catch (error) {
+      throw new TransientSupabaseError(`Supabase ${where} did not answer: ${error instanceof Error ? error.name : "error"}`, { cause: error });
+    }
+    if (!res.ok) {
+      const transient = res.status === 429 || res.status >= 500;
+      const Failure = transient ? TransientSupabaseError : Error;
+      throw new Failure(`Supabase ${where} failed: ${res.status}`);
+    }
     return res;
   }
 
@@ -120,13 +130,52 @@ export class EonDb {
     });
   }
 
-  async archiveRun(run: RunRecord): Promise<void> {
-    await this.rest("exercise_runs", {
-      method: "POST",
-      headers: { "content-type": "application/json", prefer: "return=minimal" },
-      body: JSON.stringify(run),
-    });
+  /**
+   * Archives one finished run. The row carries a deterministic run_key, and the
+   * write is an upsert that ignores duplicates, so a retry after a lost answer
+   * cannot add the same run twice. Timeouts, network errors, 429 and 5xx are
+   * retried a few times with a short pause; other refusals fail at once.
+   */
+  async archiveRun(run: RunRecord, retry: RetryPolicy = DEFAULT_RETRY): Promise<void> {
+    const body = JSON.stringify({ ...run, run_key: runKey(run) });
+    const path = "exercise_runs?on_conflict=run_key";
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.rest(path, {
+          method: "POST",
+          headers: { "content-type": "application/json", prefer: "resolution=ignore-duplicates,return=minimal" },
+          body,
+        });
+        return;
+      } catch (error) {
+        const transient = error instanceof TransientSupabaseError;
+        if (!transient || attempt >= retry.attempts) throw error;
+        await retry.sleep(retry.baseMs * attempt);
+      }
+    }
   }
+}
+
+export interface RetryPolicy {
+  /** Total tries, including the first. */
+  attempts: number;
+  /** Pause before the second try; each later pause is this times the try number. */
+  baseMs: number;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export const DEFAULT_RETRY: RetryPolicy = {
+  attempts: 3,
+  baseMs: 500,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+/** A Supabase failure worth retrying: no answer, a 429, or a 5xx. */
+export class TransientSupabaseError extends Error {}
+
+/** Deterministic key for one finished run: the same run always gets the same key. */
+export function runKey(run: Pick<RunRecord, "exercise" | "ended_at" | "ledger_head">): string {
+  return `${run.exercise}:${run.ended_at}:${run.ledger_head}`;
 }
 
 /**

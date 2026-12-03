@@ -50,7 +50,7 @@ test("Access signing certs: the fetch has a timeout and refuses redirects", asyn
 test("Supabase: every call carries a timeout and refuses redirects", async () => {
   const { calls } = captureFetch();
   const db = new EonDb({ url: "https://project.supabase.co", serviceKey: "service-key-for-test" });
-  await assert.rejects(db.teamLeads(), /stub: no network/);
+  await assert.rejects(db.teamLeads(), (error: unknown) => error instanceof Error && /did not answer/.test(error.message) && /stub: no network/.test(String((error as Error & { cause?: unknown }).cause)));
   assert.equal(calls.length, 1);
   assert.ok(calls[0].init?.signal, "the REST call carries a timeout signal");
   assert.equal(calls[0].init?.redirect, "error");

@@ -4,7 +4,7 @@ import worker, { EonExercise, resetTeamLeadCache } from "../../worker.ts";
 import { Exercise, MemoryStore, type Scheduler } from "./exercise.ts";
 import { CLOCK_LIMIT_TICKS } from "./scenario.ts";
 import { cidEnv, cidToken, testRealm } from "./cid-test-realm.ts";
-import { EonDb, MAX_STALE_MS, type RunRecord, supabaseConfig, TeamLeadCache } from "./supabase.ts";
+import { EonDb, MAX_STALE_MS, type RunRecord, runKey, supabaseConfig, TeamLeadCache } from "./supabase.ts";
 
 const URL_OK = "https://ivqiskeziohbbtkcvlun.supabase.co";
 const KEY = "test-service-role-key";
@@ -185,7 +185,7 @@ test("Durable Object: with Supabase configured, reset posts the run to eon.exerc
   await post("sweep", { role: "operator" });
   assert.equal((await post("reset", { role: "teamlead" })).status, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `${URL_OK}/rest/v1/exercise_runs`);
+  assert.equal(calls[0].url, `${URL_OK}/rest/v1/exercise_runs?on_conflict=run_key`);
   assert.equal(calls[0].method, "POST");
   assert.equal((calls[0].body as RunRecord).reason, "reset");
   assert.equal((calls[0].body as RunRecord).ticks, 1);
@@ -222,4 +222,70 @@ test("team-lead revocation marks only the open grant for that email, by the revo
 test("team-lead grant write failure surfaces as an error the caller can log", async () => {
   const db = new EonDb({ url: URL_OK, serviceKey: KEY }, fakeSupabase([], true).fetcher);
   await assert.rejects(db.recordGrant({ email: "a@b.co", grantedBySubject: "s" }), /failed: 503/);
+});
+
+const RUN: RunRecord = {
+  exercise: "QUIETFIELD",
+  started_at: "2026-11-07T09:00:00.000Z",
+  ended_at: "2026-11-07T10:01:00.000Z",
+  reason: "reset",
+  ticks: 2,
+  ledger_length: 9,
+  ledger_head: "a".repeat(64),
+  ledger_ok: true,
+  ended_by: "lead@example.com",
+};
+
+/** A fetcher that answers each call from a script: a status, or "throw" for a network failure. */
+function scripted(answers: Array<number | "throw">) {
+  const calls: Call[] = [];
+  const fetcher = async (url: string, init: RequestInit = {}) => {
+    calls.push({ url, method: init.method ?? "GET", headers: new Headers(init.headers), body: init.body ? JSON.parse(String(init.body)) : null });
+    const next = answers.shift() ?? 201;
+    if (next === "throw") throw new TypeError("fetch failed");
+    return new Response(null, { status: next });
+  };
+  return { calls, fetcher };
+}
+
+const noWait = { attempts: 3, baseMs: 1, sleep: async () => {} };
+
+test("an archived run is an idempotent upsert keyed by a deterministic run_key", async () => {
+  const f = scripted([201]);
+  await new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher).archiveRun(RUN, noWait);
+  const [call] = f.calls;
+  assert.match(call.url, /\/rest/);
+  assert.match(call.url, /\/exercise_runs\?on_conflict=run_key$/);
+  assert.match(String(call.headers.get("prefer")), /resolution=ignore-duplicates/);
+  assert.equal((call.body as { run_key: string }).run_key, runKey(RUN));
+  assert.equal(runKey(RUN), `QUIETFIELD:2026-11-07T10:01:00.000Z:${"a".repeat(64)}`);
+  assert.notEqual(runKey({ ...RUN, ledger_head: "b".repeat(64) }), runKey(RUN), "a different ledger is a different run");
+});
+
+test("an archive write that times out or hits a 503 is retried, and the retry reuses the same key", async () => {
+  const sleeps: number[] = [];
+  const f = scripted(["throw", 503, 201]);
+  await new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher).archiveRun(RUN, { attempts: 3, baseMs: 10, sleep: async (ms) => void sleeps.push(ms) });
+  assert.equal(f.calls.length, 3);
+  const keys = new Set(f.calls.map((c) => (c.body as { run_key: string }).run_key));
+  assert.equal(keys.size, 1, "every try carries the same key, so a duplicate is ignored");
+  assert.deepEqual(sleeps, [10, 20]);
+});
+
+test("an archive refusal that will not change on retry fails at once", async () => {
+  const f = scripted([400, 201]);
+  await assert.rejects(new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher).archiveRun(RUN, noWait), /failed: 400/);
+  assert.equal(f.calls.length, 1);
+});
+
+test("an archive that keeps failing gives up after the last try", async () => {
+  const f = scripted([502, 502, 502, 201]);
+  await assert.rejects(new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher).archiveRun(RUN, noWait), /failed: 502/);
+  assert.equal(f.calls.length, 3);
+});
+
+test("a rate-limited archive write (429) is retried", async () => {
+  const f = scripted([429, 201]);
+  await new EonDb({ url: URL_OK, serviceKey: KEY }, f.fetcher).archiveRun(RUN, noWait);
+  assert.equal(f.calls.length, 2);
 });

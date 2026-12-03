@@ -184,8 +184,13 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 - **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).
 
 - **Deploy workflow is manual only.** `.github/workflows/auto-deploy.yml` used to deploy `main` to Cloudflare production every 30 minutes with no sign-off. The cron is removed on this branch (a production deploy needs William's go, and the CI rule is no scheduled workflows). Start it from the Actions tab. `scripts/lint.ts` now fails on any `schedule:` or `cron:` in a workflow. Say whether to keep the manual deploy job as it is.
-- **Run archive is best effort.** A finished run that fails to reach `eon.exercise_runs` is logged and not retried, so the row is lost. A retry needs an idempotency key on the table first (there is none today), or a duplicate row would appear each time a write succeeded but its answer was lost. Say whether to add the key and a retry.
+- **Run archive (resolved in code, migration not applied).** Retries and the `run_key` idempotency key are in the code and migration `20261203120000`. Applying that migration to Supabase is William's call.
 - **Team-lead grants.** `eon.team_lead_grants` and `EonDb.recordGrant`/`recordRevoke` exist, but no route calls them. Waiting on the decision about how leads are added.
+
+## Done in the live MIL backend pass (3 Dec 2026, run archive)
+
+- **Run archive is idempotent and retried.** `eon.exercise_runs` gets a `run_key` column (migration `20261203120000_eon_exercise_run_key.sql`, unique, nullable for old rows). The Worker sends a deterministic key (`exercise:ended_at:ledger_head`) and an upsert with `resolution=ignore-duplicates`, so a retry after a lost answer cannot add the same run twice. Timeouts, network errors, 429 and 5xx are retried up to three tries with a short pause; other refusals fail at once. Tests in `src/lib/eon/supabase.test.ts`.
+- **Not yet applied to Supabase.** The migration is in the repo only. Apply it with the other `eon` migrations when William approves the database work; until then the archive write fails on the unknown column and is logged, as before.
 
 ## Next
 
