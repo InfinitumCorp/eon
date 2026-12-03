@@ -8,6 +8,8 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Added
 
+- Strict Labyrinth typecheck runs in CI, and a test keeps its file list complete.
+
 - Request limits on every `/api/*` route: 600 requests a minute per client address (before any token is checked), 240 reads and 60 writes a minute per signed-in person. Past a limit the answer is 429 with `Retry-After`.
 - The Labyrinth relay is capped per person as well as per address.
 - Security headers on every answer: a strict `content-security-policy` on API answers, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `cross-origin-resource-policy: same-origin`, `referrer-policy: no-referrer`.

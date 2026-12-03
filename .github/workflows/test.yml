@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - name: Type check
         run: npm run typecheck
+      - name: Type check (Labyrinth relay, strict)
+        run: npm run typecheck:labyrinth
       - name: Lint (MIL rules and secret scan)
         run: npm run lint
       - name: Build (Worker bundle, dry run)

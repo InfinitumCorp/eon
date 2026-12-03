@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (187 pass) pass on this branch.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (188 pass) pass on this branch.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
@@ -170,6 +170,13 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 - **Handoff record caught up** (commit e6ce865): `handoff/eon_work.ts` lists the commits since 86da520 and names HEAD efe2581; the JS and Python copies regenerated.
 - **`@types/node` 22.20.7** (commit 6047245), an in-range patch update. `npm audit` still 0 vulnerabilities.
 - **Not changed, by design:** `typescript` 7.0.2 and `@types/node` 26 exist, but the next major is a breaking change and is not taken without a decision.
+
+## Done in the 12-hour clean-build pass (3 Dec 2026, from 07:15 MSK)
+
+- **Labyrinth strict typecheck fixed on Windows.** `npm run typecheck:labyrinth` passed a glob, which only expands on POSIX shells, so it failed on the Windows PC with `TS6053`. The script now lists the files explicitly.
+- **Labyrinth typecheck runs in CI.** `.github/workflows/test.yml` runs it after the main typecheck.
+- **Guard test.** `src/labyrinth/typecheck-coverage.test.ts` fails if a file in `src/labyrinth/` is missing from `typecheck:labyrinth`, so the list cannot drift.
+- **Gates:** typecheck, typecheck:labyrinth, lint, build and test (188 pass) on this branch; `npm audit` 0 vulnerabilities.
 
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
