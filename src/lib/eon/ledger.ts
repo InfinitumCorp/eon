@@ -19,6 +19,19 @@ const ENTRY_KEYS = ["seq", "prevHash", "timestamp", "type", "actor", "subject", 
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX128 = /^[0-9a-f]{128}$/;
 const MAX_TEXT = 256;
+
+/** Ed25519 seed length, and the PKCS#8 DER prefix that wraps a 32-byte seed. */
+const ED25519_SEED_BYTES = 32;
+const PKCS8_ED25519_PREFIX = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+
+/** Decode a base64 seed for the ledger, or throw if it is not exactly 32 bytes. */
+export function ledgerSeedFromBase64(value: string): Uint8Array {
+  const bin = atob(value.trim());
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  if (bytes.length !== ED25519_SEED_BYTES) throw new TypeError("The ledger seed must decode to 32 bytes.");
+  return bytes;
+}
+
 /** The exact shape of Date.prototype.toISOString(), which is how every entry is stamped. */
 const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -208,20 +221,38 @@ export async function verifyExport(
 export class Ledger {
   readonly entries: LedgerEntry[] = [];
   private readonly keys: CryptoKeyPair;
+  /** True when the key comes from a seed, so it is the same across restarts. */
+  readonly stable: boolean;
 
-  private constructor(keys: CryptoKeyPair) {
+  private constructor(keys: CryptoKeyPair, stable: boolean) {
     this.keys = keys;
-  }
-
-  static async create(): Promise<Ledger> {
-    const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-    return new Ledger(keys);
+    this.stable = stable;
   }
 
   /**
-   * Raw Ed25519 public key, hex. The key belongs to this running instance: a
-   * restart replays the log and re-signs with a new key, while the hash chain
-   * stays the same.
+   * A new signing key, or, with `seed`, the Ed25519 key that seed derives. The
+   * same 32-byte seed gives the same public key across restarts, so a pinned
+   * key keeps working; without one the key is new for each running instance.
+   */
+  static async create(seed?: Uint8Array): Promise<Ledger> {
+    if (seed === undefined) {
+      const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
+      return new Ledger(keys, false);
+    }
+    if (seed.length !== ED25519_SEED_BYTES) throw new TypeError("The ledger seed must be 32 bytes.");
+    // PKCS#8 wrapper for an Ed25519 private key: the seed is the inner OCTET STRING.
+    const pkcs8 = new Uint8Array([...PKCS8_ED25519_PREFIX, ...seed]);
+    // Extractable only long enough to read the public half back out as a JWK; the key is never exported further.
+    const priv = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, true, ["sign"]);
+    const jwk = (await crypto.subtle.exportKey("jwk", priv)) as JsonWebKey;
+    const pub = await crypto.subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x: jwk.x }, { name: "Ed25519" }, true, ["verify"]);
+    return new Ledger({ privateKey: priv, publicKey: pub }, true);
+  }
+
+  /**
+   * Raw Ed25519 public key, hex. A ledger created without a seed belongs to
+   * its running instance: a restart replays the log and re-signs with a new
+   * key, while the hash chain stays the same. A seeded ledger keeps its key.
    */
   async publicKeyHex(): Promise<string> {
     return hex((await crypto.subtle.exportKey("raw", this.keys.publicKey)) as ArrayBuffer);

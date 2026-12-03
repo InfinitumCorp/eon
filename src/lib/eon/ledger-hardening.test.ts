@@ -173,3 +173,35 @@ test("a long chain (past one verification batch) reports the first broken entry,
   const cut = { ...exp, entries: exp.entries.slice(0, 150) };
   assert.equal((await verifyExport(cut)).ok, false);
 });
+
+test("a seeded ledger keeps the same public key across instances, and the seed is required to be 32 bytes", async () => {
+  const seed = new Uint8Array(32).map((_, i) => i + 1);
+  const a = await Ledger.create(seed);
+  const b = await Ledger.create(seed);
+  assert.equal(a.stable, true);
+  assert.equal(await a.publicKeyHex(), await b.publicKeyHex());
+  const other = await Ledger.create(new Uint8Array(32).fill(9));
+  assert.notEqual(await a.publicKeyHex(), await other.publicKeyHex());
+  const fresh = await Ledger.create();
+  assert.equal(fresh.stable, false);
+  await assert.rejects(Ledger.create(new Uint8Array(31)), TypeError);
+});
+
+test("a ledger signed under a seed verifies against that seed's public key, and a random key does not", async () => {
+  const seed = new Uint8Array(32).fill(7);
+  const ledger = await Ledger.create(seed);
+  await ledger.append({ timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "a", subject: "s", payload: { n: 1 } });
+  const pinned = await ledger.publicKeyHex();
+  const exp = { entries: ledger.entries, head: ledger.head, publicKey: pinned };
+  assert.equal((await verifyExport(exp, { expectedPublicKey: pinned })).ok, true);
+  const stranger = await Ledger.create();
+  const wrong = { ...exp, publicKey: await stranger.publicKeyHex() };
+  assert.equal((await verifyExport(wrong, { expectedPublicKey: pinned })).ok, false);
+});
+
+test("ledgerSeedFromBase64 decodes exactly 32 bytes and refuses anything else", async () => {
+  const { ledgerSeedFromBase64 } = await import("./ledger.ts");
+  const good = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
+  assert.equal(ledgerSeedFromBase64(good).length, 32);
+  assert.throws(() => ledgerSeedFromBase64(btoa("short")), TypeError);
+});

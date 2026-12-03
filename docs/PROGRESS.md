@@ -105,6 +105,10 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 
 Checked and left as they are: the Durable Object serialises every action (`exercise.ts` `serial`), so concurrent POSTs cannot fork the chain; the Supabase client encodes its filter values; the team-lead roster stops counting after ten minutes of outage.
 
+## Done after 07:00 MSK (3 Dec 2026)
+
+- **Stable ledger signer (optional).** `EON_LEDGER_SEED` (Worker secret, base64, 32 bytes) derives the Ed25519 key, so the public key survives restarts and a pinned key keeps verifying. Unset keeps the per-instance key. `signer: stable | ephemeral` on health and ledger. Tests in `ledger-hardening.test.ts` (seed reproducibility, wrong length, verify against the seeded key, base64 decode).
+
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
 - **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).

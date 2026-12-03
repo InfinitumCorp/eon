@@ -159,6 +159,7 @@ export async function handleEonRequest(request: Request, splat: string, exercise
             exercise: EXERCISE,
             tick: eon.tick,
             ledger,
+            signer: eon.ledger.stable ? "stable" : "ephemeral",
             note: "Simulated exercise. Not for operational use. Counter-drone engagements are recorded decisions; no signal is modelled. Private ledger. No data sale.",
           };
         });
@@ -201,7 +202,10 @@ export async function handleEonRequest(request: Request, splat: string, exercise
               length: verify.length,
               algorithm: "SHA-256 over canonical JSON, hex; Ed25519 signature over the bytes 'E(O)N-LEDGER-V1' + newline + the hash",
               publicKey: await eon.ledger.publicKeyHex(),
-              keyNote: "This instance's key. A restart re-signs the replayed log with a new key; the hash chain is unchanged.",
+              signer: eon.ledger.stable ? "stable" : "ephemeral",
+              keyNote: eon.ledger.stable
+                ? "This instance's key, derived from the configured ledger seed. A restart keeps the same key."
+                : "This instance's key. A restart re-signs the replayed log with a new key; the hash chain is unchanged.",
               verify: "node --experimental-strip-types scripts/verify-ledger.ts <this file>",
               entries: eon.ledger.entries,
             };

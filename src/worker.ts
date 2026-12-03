@@ -1,4 +1,5 @@
 import { geoRoutingFromEnv } from "./lib/eon/geo-routing.ts";
+import { ledgerSeedFromBase64 } from "./lib/eon/ledger.ts";
 import { proxyLabyrinthRequest } from "./labyrinth/index.ts";
 import { handleAssuranceRequest } from "./assurance/http.ts";
 import { ASSURANCE_HTML } from "./assurance/page.ts";
@@ -46,6 +47,12 @@ interface Env {
   CUMULUS_ID_ISSUER?: string;
   /** Audience (client id) of this product in the Cumulus ID realm. Not a secret. */
   CUMULUS_ID_AUDIENCE?: string;
+  /**
+   * Optional base64 seed (32 bytes, a Worker secret) for the ledger signing key. Set it and the
+   * public key stays the same across restarts, so a pinned key keeps verifying. Unset, each
+   * running instance gets a new key.
+   */
+  EON_LEDGER_SEED?: string;
   /** Tests only: where to get Access signing keys. */
   ACCESS_CERTS?: CertFetcher;
   /** Tests only: where to get Cumulus ID realm keys. */
@@ -168,7 +175,8 @@ export class EonExercise {
       set: (atMs) => state.storage.setAlarm(atMs),
       clear: () => state.storage.deleteAlarm(),
     };
-    this.exercise = new Exercise(new DurableStore(state.storage), 7, scheduler, geoRoutingFromEnv(env.INFINITUM_GEO_ENABLED));
+    const ledgerSeed = env.EON_LEDGER_SEED ? ledgerSeedFromBase64(env.EON_LEDGER_SEED) : undefined;
+    this.exercise = new Exercise(new DurableStore(state.storage), 7, scheduler, geoRoutingFromEnv(env.INFINITUM_GEO_ENABLED), ledgerSeed);
     const db = eonDb(env);
     if (db) this.exercise.archive = (run) => db.archiveRun(run);
   }

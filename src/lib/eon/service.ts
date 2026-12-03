@@ -172,8 +172,8 @@ export class Eon {
     }));
   }
 
-  static async create(seed = 7, geo: GeoRouting = DISABLED_GEO): Promise<Eon> {
-    const eon = new Eon(await Ledger.create(), seed, geo);
+  static async create(seed = 7, geo: GeoRouting = DISABLED_GEO, ledgerSeed?: Uint8Array): Promise<Eon> {
+    const eon = new Eon(await Ledger.create(ledgerSeed), seed, geo);
     await eon.record("exercise", "control", EXERCISE, { units: UNITS.map((u) => u.id), note: "Simulated exercise. Not for operational use." });
     return eon;
   }
