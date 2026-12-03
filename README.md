@@ -80,7 +80,7 @@ The verified email is kept with each action in the log and written as `by` on ev
 | POST | `/api/eon/clock` | `{ role, on: true\|false }` (team lead) |
 | POST | `/api/eon/reset` | `{ role }` (team lead) |
 
-POST bodies are JSON objects of at most 8 KB; a larger body answers 413, a body that is not a JSON object answers 400. A known path with the other method answers 405 with an `Allow` header naming the method it takes; an unknown path answers 404.
+POST bodies are JSON objects of at most 8 KB; a larger body answers 413, a body that is not a JSON object answers 400. A known path with the other method answers 405 with an `Allow` header naming the method it takes; an unknown path answers 404. `HEAD` on a GET route answers the same status as `GET` with no body, so uptime probes see the real answer.
 
 The console is served at `/` and the wrist display at `/wrist`.
 

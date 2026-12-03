@@ -75,3 +75,12 @@ test("OpenClaw™ plugin registers only two report-review tools", async () => {
   assert.equal(JSON.parse(result.content[0].text).findings.length, 1);
   await assert.rejects(tools[1].execute("test", { source: "nuclei", reportJson: "x".repeat(1048577) }));
 });
+
+test("HEAD on the Assurance catalog answers 200 with no body; HEAD on normalize is still a 405", async () => {
+  const head = await handleAssuranceRequest(new Request("https://eon.test/api/assurance/catalog", { method: "HEAD" }));
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  const normalize = await handleAssuranceRequest(new Request("https://eon.test/api/assurance/normalize", { method: "HEAD" }));
+  assert.equal(normalize.status, 405);
+  assert.equal(normalize.headers.get("allow"), "POST");
+});

@@ -13,11 +13,14 @@ export async function handleAssuranceRequest(request: Request): Promise<Response
   const routes: Record<string, "GET" | "POST"> = { "/api/assurance/catalog": "GET", "/api/assurance/normalize": "POST" };
   const allowed = routes[path];
   if (!allowed) return Response.json({ error: "Not found." }, { status: 404, headers });
-  if (request.method !== allowed) {
+  // HEAD on the GET route answers its status with no body, as a probe expects.
+  const isHead = request.method === "HEAD" && allowed === "GET";
+  if (request.method !== allowed && !isHead) {
     return Response.json({ error: "Method not allowed." }, { status: 405, headers: { ...headers, allow: allowed } });
   }
   if (path === "/api/assurance/catalog") {
-    return Response.json({ product: "E(O)N™ Assurance™", mode: "report-review", tools: TOOL_CATALOG }, { headers });
+    const body = { product: "E(O)N™ Assurance™", mode: "report-review", tools: TOOL_CATALOG };
+    return isHead ? new Response(null, { headers }) : Response.json(body, { headers });
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return Response.json({ error: "Use application/json." }, { status: 415, headers });

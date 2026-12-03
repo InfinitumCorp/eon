@@ -109,6 +109,11 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 - **Stable ledger signer (optional).** `EON_LEDGER_SEED` (Worker secret, base64, 32 bytes) derives the Ed25519 key, so the public key survives restarts and a pinned key keeps verifying. Unset keeps the per-instance key. `signer: stable | ephemeral` on health and ledger. Tests in `ledger-hardening.test.ts` (seed reproducibility, wrong length, verify against the seeded key, base64 decode).
 
+## Done in the 6-hour MIL backend build (3 Dec 2026, after 07:15 MSK)
+
+- **HEAD on the read routes.** `HEAD` on a GET route (`/api/eon/health`, `picture`, `wrist`, and so on) answers the same status as `GET` with no body, instead of a 405. Uptime probes that use HEAD now see the real answer. A POST route still answers 405 naming POST, and an unknown path stays 404. Tests in `src/lib/eon/http.test.ts`.
+- **HEAD on the Assurance catalog.** `HEAD /api/assurance/catalog` answers 200 with no body. `HEAD /api/assurance/normalize` is still a 405 naming POST. Test in `src/assurance/assurance.test.ts`.
+
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
 - **Labyrinth sign-in.** `/api/labyrinth` still requires the legacy Cloudflare Access check in addition to the repository bearer. The brief says Cumulus ID only. Queued as a, b or c (06:09 MSK).
