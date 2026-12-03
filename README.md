@@ -138,7 +138,7 @@ src/lib/eon/service.ts     The exercise: sense, protect, conceal, share, counter
 src/lib/eon/ledger.ts      Private Ed25519-signed SHA-256 hash chain
 src/lib/eon/http.ts        HTTP contract: parses requests into actions
 src/lib/eon/exercise.ts    Action log, replay and the shared exercise session
-src/lib/eon/access.ts      Cloudflare Access token verification (who is acting)
+src/lib/eon/access.ts      Cloudflare Access token verification, for the Labyrinth relay only (not the exercise API)
 src/lib/eon/integrity.ts   On-device integrity checks, weights, recommendations, health score
 src/lib/eon/geo.ts         v2fly GeoIPList / GeoSiteList reader and lookups
 src/lib/eon/geo-routing.ts Cyber geo routing, gated by INFINITUM_GEO_ENABLED
