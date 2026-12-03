@@ -51,6 +51,14 @@ test("worker routes serve page/catalog and normalize reports without persistence
   const result = await worker.fetch(new Request("https://eon.test/api/assurance/normalize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ source: "nuclei", report: [row] }) }));
   assert.equal(result.status, 200); assert.equal(result.headers.get("cache-control"), "no-store");
 });
+test("normalize answers 400 with a clear message for a body that is not a { source, report } object", async () => {
+  const post = (body: string) => worker.fetch(new Request("https://eon.test/api/assurance/normalize", { method: "POST", headers: { "content-type": "application/json" }, body }));
+  for (const body of ["null", "[]", "42", "\"text\"", "{"]) {
+    const r = await post(body);
+    assert.equal(r.status, 400, body);
+    assert.doesNotMatch(String((await r.json() as { error: string }).error), /Cannot read|reading /, body);
+  }
+});
 test("OpenClaw™ plugin registers only two report-review tools", async () => {
   const tools: any[] = [];
   plugin.register({ registerTool(tool) { tools.push(tool); } });

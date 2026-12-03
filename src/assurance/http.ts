@@ -22,9 +22,20 @@ export async function handleAssuranceRequest(request: Request): Promise<Response
   const text = await readCappedText(request, MAX_REPORT_BYTES).catch(() => "");
   if (text === null) return Response.json({ error: "Maximum report size is 1 MiB." }, { status: 413, headers });
   if (!text) return Response.json({ error: "Body required." }, { status: 400, headers });
+  let body: unknown;
   try {
-    const body = JSON.parse(text);
-    return Response.json(normalizeReport(body.source, body.report), { headers });
+    body = JSON.parse(text);
+  } catch {
+    return Response.json({ error: "Body must be JSON." }, { status: 400, headers });
+  }
+  // A JSON null, array or number is not a { source, report } envelope; say so rather than leak a property-access error.
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Body must be a JSON object with source and report." }, { status: 400, headers });
+  }
+  try {
+    const envelope = body as { source?: unknown; report?: unknown };
+    const source = typeof envelope.source === "string" ? envelope.source : "";
+    return Response.json(normalizeReport(source, envelope.report), { headers });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Invalid report." }, { status: 400, headers });
   }
