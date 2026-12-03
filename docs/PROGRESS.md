@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 96 tests: exercise, HTTP contract, ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
+| `npm test` | 111 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -39,7 +39,11 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Retire the Access check.** `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` now guard only the Labyrinth relay. Retire them after Labyrinth moves to Cumulus ID.
 - **Front-end sign-in.** The console needs a Cumulus ID sign-in screen and to send the bearer token on its API calls. The brief covers backends only, so this is not done here.
 - **Supabase.** The `eon` schema migration is unchanged. The service-role key is still not set as a Worker secret.
-- **Push.** GitHub was unreachable from the build machine (TLS handshake failures) during this session. Commits are local on this branch until the push succeeds. Pull request review, merge and deploy wait for William.
+- **Merge and deploy.** The branch is pushed to `origin/feat/eon-mil-backend-12h`. Pull request review, merge and deploy wait for William.
+
+## Done in the 12-hour session (3 Dec 2026)
+
+- **Route-level HTTP tests (`src/lib/eon/http.test.ts`).** 14 tests cover the 400, 403, 404 and 409 statuses in `http.ts`, team-lead-only routes refused to operator sign-ins, and the person header.
 
 ## Next
 
