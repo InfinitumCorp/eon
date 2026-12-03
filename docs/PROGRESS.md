@@ -12,6 +12,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 **Done and verified**
 
 - [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (197 pass) pass on this branch.
+- [x] Fresh clone of `feat/eon-mil-backend-12h` at 14ac663 with `npm ci`: typecheck, typecheck:labyrinth, lint, build and test all pass (197 pass, 0 fail); `npm audit --omit=dev` reports 0 vulnerabilities.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
@@ -23,6 +24,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Still needs William (none of these is done by code alone)**
 
+- [ ] **Browser check of the page CSP.** The pages now allow scripts by hash only. The Worker tests compare the hashes with the served bytes, but no browser has loaded the pages under this CSP yet. Open `/`, `/wrist` and `/assurance` in a browser (`npm run dev`) and confirm no `Refused to execute inline script` errors in the console.
 - [ ] **Merge pull request #7.** Not merged. Requires his OK.
 - [ ] **Deploy.** `npx wrangler deploy` (or the manual `Auto deploy` workflow with the Cloudflare secrets). Not deployed.
 - [ ] **`CUMULUS_ID_AUDIENCE`.** This product's client id in the Cumulus ID realm, set as a `wrangler.toml` var. Until it is set, the deployed Worker answers 503.
