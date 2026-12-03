@@ -46,7 +46,20 @@ test("GET: cleared team leads read the ledger, report and picture", async () => 
 test("unknown paths are a 404 for both GET and POST", async () => {
   assert.equal((await call("GET", "nope")).status, 404);
   assert.equal((await call("POST", "nope", { body: { role: "operator" } })).status, 404);
-  assert.equal((await call("PUT", "sweep", { body: { role: "operator" } })).status, 404, "only GET and POST are routed");
+  assert.equal((await call("PUT", "nope", { body: { role: "operator" } })).status, 404, "an unknown path is a 404 whatever the method");
+});
+
+test("a known path with the wrong method is a 405 that names the method it takes", async () => {
+  const put = await call("PUT", "sweep", { body: { role: "operator" } });
+  assert.equal(put.status, 405);
+  assert.equal(put.headers.get("allow"), "POST");
+  const getSweep = await call("GET", "sweep");
+  assert.equal(getSweep.status, 405);
+  assert.equal(getSweep.headers.get("allow"), "POST");
+  const postPicture = await call("POST", "picture", { body: { role: "operator" } });
+  assert.equal(postPicture.status, 405);
+  assert.equal(postPicture.headers.get("allow"), "GET");
+  assert.equal((await call("DELETE", "health")).headers.get("allow"), "GET");
 });
 
 test("POST: a body that is not JSON is read as empty, so the role is missing and the answer is a 400", async () => {

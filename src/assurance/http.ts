@@ -9,11 +9,15 @@ const MAX_REPORT_BYTES = 1024 * 1024;
 
 export async function handleAssuranceRequest(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
-  if (path === "/api/assurance/catalog" && request.method === "GET") {
-    return Response.json({ product: "E(O)N™ Assurance™", mode: "report-review", tools: TOOL_CATALOG }, { headers });
+  // Each route takes one method. The wrong method on a known route is a 405 naming the one it takes; an unknown route is a 404.
+  const routes: Record<string, "GET" | "POST"> = { "/api/assurance/catalog": "GET", "/api/assurance/normalize": "POST" };
+  const allowed = routes[path];
+  if (!allowed) return Response.json({ error: "Not found." }, { status: 404, headers });
+  if (request.method !== allowed) {
+    return Response.json({ error: "Method not allowed." }, { status: 405, headers: { ...headers, allow: allowed } });
   }
-  if (path !== "/api/assurance/normalize" || request.method !== "POST") {
-    return Response.json({ error: "Not found." }, { status: 404, headers });
+  if (path === "/api/assurance/catalog") {
+    return Response.json({ product: "E(O)N™ Assurance™", mode: "report-review", tools: TOOL_CATALOG }, { headers });
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return Response.json({ error: "Use application/json." }, { status: 415, headers });

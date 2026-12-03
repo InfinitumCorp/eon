@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 155 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 158 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -32,6 +32,10 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 7. **`GET /api/eon/me`.** Returns the verified viewer, clearance and `teamLead` flag, so the console can show who is signed in. Added to the handoff record.
 8. **Tests.** Cumulus ID verifier (9), Worker sign-in (7 incl. `/me`), ledger hardening (7), shared Cumulus ID test realm (`src/lib/eon/cid-test-realm.ts`). Access-based Worker tests were replaced by Cumulus ID ones; the Access verifier unit tests are kept.
 9. **Docs.** README sign-in section and Cloudflare section rewritten for Cumulus ID. Ledger algorithm string in `/api/eon/ledger` updated.
+
+## Done in the MIL build session (3 Dec 2026, 06:20 MSK onward)
+
+- **405 for a known path with the wrong method.** E(O)N™ MIL and Assurance™ answer a known route with the other method as 405 with an `Allow` header (`GET` or `POST`). An unknown path stays 404 whatever the method. Before, a `PUT /sweep` or `GET /sweep` was a 404. Tests in `src/lib/eon/http.test.ts` and `src/assurance/assurance.test.ts`.
 
 ## Open items (need a person)
 

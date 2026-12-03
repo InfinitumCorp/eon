@@ -52,6 +52,14 @@ function optionalHint(body: Record<string, unknown>): { ip?: string; domain?: st
   return hint;
 }
 
+/** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
+const GET_PATHS = new Set(["", "health", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
+const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
+
+function methodNotAllowed(allow: "GET" | "POST"): Response {
+  return Response.json({ ok: false, error: "Method not allowed." }, { status: 405, headers: { "cache-control": "no-store", allow } });
+}
+
 /** Actions a client can POST. The live clock's tick is not one of them. */
 type ClientAction = Exclude<Action, { op: "tick" }>;
 
@@ -131,6 +139,16 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     return r;
   };
   try {
+    // A known path with the wrong method is a 405 naming the method it takes; an unknown path is a 404.
+    if (request.method === "GET" && !GET_PATHS.has(path)) {
+      return POST_PATHS.has(path) ? methodNotAllowed("POST") : json({ ok: false, error: "Not found." }, 404);
+    }
+    if (request.method === "POST" && !POST_PATHS.has(path)) {
+      return GET_PATHS.has(path) ? methodNotAllowed("GET") : json({ ok: false, error: "Not found." }, 404);
+    }
+    if (request.method !== "GET" && request.method !== "POST") {
+      return GET_PATHS.has(path) ? methodNotAllowed("GET") : POST_PATHS.has(path) ? methodNotAllowed("POST") : json({ ok: false, error: "Not found." }, 404);
+    }
     if (request.method === "GET") {
       if (path === "health" || path === "") {
         const health = await exercise.read(async (eon) => {
@@ -192,7 +210,6 @@ export async function handleEonRequest(request: Request, splat: string, exercise
       }
       return json({ ok: false, error: "Not found." }, 404);
     }
-    if (request.method !== "POST") return json({ ok: false, error: "Not found." }, 404);
 
     // Every request body here is a small JSON object. Refuse anything larger before it is read.
     const declared = Number(request.headers.get("content-length") ?? "0");

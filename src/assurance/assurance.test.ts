@@ -23,7 +23,9 @@ test("malformed and oversized finding arrays fail closed", () => {
 });
 test("HTTP enforces method, content type and streamed size", async () => {
   const url = "https://eon.test/api/assurance/normalize";
-  assert.equal((await handleAssuranceRequest(new Request(url))).status, 404);
+  const get = await handleAssuranceRequest(new Request(url));
+  assert.equal(get.status, 405, "normalize takes POST only");
+  assert.equal(get.headers.get("allow"), "POST");
   assert.equal((await handleAssuranceRequest(new Request(url, { method: "POST", body: "{}" }))).status, 415);
   const large = new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: "x".repeat(1048577) });
   assert.equal((await handleAssuranceRequest(large)).status, 413);
@@ -58,6 +60,12 @@ test("normalize answers 400 with a clear message for a body that is not a { sour
     assert.equal(r.status, 400, body);
     assert.doesNotMatch(String((await r.json() as { error: string }).error), /Cannot read|reading /, body);
   }
+});
+test("Assurance routes answer the wrong method with 405 and an Allow header; unknown routes stay 404", async () => {
+  const catalogPost = await handleAssuranceRequest(new Request("https://eon.test/api/assurance/catalog", { method: "POST", body: "{}" }));
+  assert.equal(catalogPost.status, 405);
+  assert.equal(catalogPost.headers.get("allow"), "GET");
+  assert.equal((await handleAssuranceRequest(new Request("https://eon.test/api/assurance/nope"))).status, 404);
 });
 test("OpenClaw™ plugin registers only two report-review tools", async () => {
   const tools: any[] = [];
