@@ -35,3 +35,30 @@ test("the team-lead grant record is audit only and written by the service role",
   assert.ok(tablesCreated(sql).includes("team_lead_grants"));
   assert.match(sql, /grant select, insert, update on eon\.team_lead_grants to service_role/);
 });
+
+// The columns the Worker writes (src/lib/eon/supabase.ts) must exist in the table the migrations create.
+function columnsOf(table: string): string[] {
+  const m = new RegExp(String.raw`create table eon\.${table} \(([\s\S]*?)\n\);`).exec(sql);
+  assert.ok(m, `${table} is created by a migration`);
+  // A column line starts with a name at the top level; constraints and comments are skipped.
+  return [...m[1].matchAll(/^\s{2}([a-z_]+)\s/gm)].map((c) => c[1]).filter((c) => !["primary", "unique", "check", "constraint"].includes(c));
+}
+
+test("the columns the Worker writes to exercise_runs exist in the migration", () => {
+  const cols = columnsOf("exercise_runs");
+  for (const field of ["exercise", "started_at", "ended_at", "reason", "ticks", "ledger_length", "ledger_head", "ledger_ok", "ended_by"]) {
+    assert.ok(cols.includes(field), `exercise_runs.${field} is missing`);
+  }
+});
+
+test("the columns the Worker writes to team_lead_grants exist in the migration", () => {
+  const cols = columnsOf("team_lead_grants");
+  for (const field of ["email", "granted_by_subject", "granted_by_email", "note", "revoked_at", "revoked_by_subject"]) {
+    assert.ok(cols.includes(field), `team_lead_grants.${field} is missing`);
+  }
+});
+
+test("the roster the Worker reads (team_leads) has the email and active columns it filters on", () => {
+  const cols = columnsOf("team_leads");
+  assert.ok(cols.includes("email") && cols.includes("active"));
+});
