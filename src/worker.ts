@@ -9,6 +9,7 @@ import { type DurableStorageLike, DurableStore, Exercise, MemoryStore, type Sche
 import { type AccessConfig, type CertFetcher, verifyAccessJwt } from "./lib/eon/access.ts";
 import { type CumulusIdConfig, cumulusIdConfigOf, type JwksFetcher, verifyCumulusIdToken } from "./lib/eon/cumulus-id.ts";
 import { CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
+import { FixedWindowLimiter } from "./lib/eon/rate-limit.ts";
 import { EXERCISE } from "./lib/eon/scenario.ts";
 import { EonDb, type Fetcher, supabaseConfig, TeamLeadCache } from "./lib/eon/supabase.ts";
 
@@ -73,9 +74,56 @@ function eonDb(env: Env): EonDb | null {
 
 let leadCache = new TeamLeadCache();
 
-/** Tests only: forget the cached team-lead roster. */
+/** Requests per minute, per client address, before any sign-in is checked. */
+const ADDRESS_PER_MINUTE = 600;
+/** Reads per minute, per signed-in person. The console polls once a second, so this leaves room for several tabs. */
+const PERSON_READS_PER_MINUTE = 240;
+/** Writes (POST) per minute, per signed-in person. */
+const PERSON_WRITES_PER_MINUTE = 60;
+
+let addressLimit = new FixedWindowLimiter(ADDRESS_PER_MINUTE, 60_000);
+let readLimit = new FixedWindowLimiter(PERSON_READS_PER_MINUTE, 60_000);
+let writeLimit = new FixedWindowLimiter(PERSON_WRITES_PER_MINUTE, 60_000);
+
+/** Tests only: forget the cached team-lead roster and the request counts. */
 export function resetTeamLeadCache(): void {
   leadCache = new TeamLeadCache();
+  addressLimit = new FixedWindowLimiter(ADDRESS_PER_MINUTE, 60_000);
+  readLimit = new FixedWindowLimiter(PERSON_READS_PER_MINUTE, 60_000);
+  writeLimit = new FixedWindowLimiter(PERSON_WRITES_PER_MINUTE, 60_000);
+}
+
+/** The client's address as Cloudflare reports it. Local runs have no such header and share one key. */
+function clientAddress(request: Request): string {
+  return request.headers.get("cf-connecting-ip")?.trim().slice(0, 64) || "local";
+}
+
+function limited(retryAfterSec: number): Response {
+  return Response.json(
+    { ok: false, error: "Too many requests. Wait a moment and try again." },
+    { status: 429, headers: { "cache-control": "no-store", "retry-after": String(retryAfterSec) } },
+  );
+}
+
+/** Read or write limit for a signed-in person, by method. */
+function personGate(person: string, method: string): { ok: true } | { ok: false; retryAfterSec: number } {
+  const decision = (method === "GET" || method === "HEAD" ? readLimit : writeLimit).take(person);
+  return decision.ok ? { ok: true } : decision;
+}
+
+/**
+ * Headers every API and page answer carries. Anything the route already set wins.
+ * Nothing here is a CSP: the pages set their own.
+ */
+function withSecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  const defaults: Record<string, string> = {
+    "x-content-type-options": "nosniff",
+    "cross-origin-resource-policy": "same-origin",
+    "referrer-policy": "no-referrer",
+  };
+  for (const [name, value] of Object.entries(defaults)) if (!headers.has(name)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function accessConfig(env: Env): AccessConfig | null {
@@ -216,42 +264,59 @@ function localExercise(geoFlag: string | undefined): Exercise {
  */
 export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
-    const url = new URL(request.url);
-    // The page shells hold no exercise data. Every data route below needs a sign-in.
-    // HEAD gets the same headers with no body, so a monitor probing a public page is not answered 401.
-    const page = request.method === "GET" || request.method === "HEAD" ? PAGES[url.pathname] : undefined;
-    if (page) return new Response(request.method === "HEAD" ? null : page, { headers: PAGE_HEADERS });
-    if (url.pathname === "/api/labyrinth") {
-      // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
-      const access = await identify(request, env, "access");
-      if (!access.ok) return denied(access);
-      return proxyLabyrinthRequest(request, env.LBRNTH_ENDPOINT, "eon");
-    }
-    const who = await identify(request, env, "cid");
-    if (!who.ok) return denied(who);
-    if (url.pathname.startsWith("/api/assurance/")) return handleAssuranceRequest(request);
-    const splat = splatOf(url);
-    if (splat !== null) {
-      // Only the Worker names the person; never pass on a copy the client sent.
-      const headers = new Headers(request.headers);
-      headers.delete(PERSON_HEADER);
-      headers.delete(CLEARANCE_HEADER);
-      headers.delete("authorization");
-      if (who.person) headers.set(PERSON_HEADER, who.person);
-      // The role a person may take comes from TEAM_LEADS (and the roster), never from the request.
-      if (who.person) headers.set(CLEARANCE_HEADER, await clearanceOf(who.person, env));
-      const inner = new Request(request, { headers });
-      if (env.EXERCISE) return env.EXERCISE.get(env.EXERCISE.idFromName(EXERCISE)).fetch(inner);
-      if (!local) {
-        local = localExercise(env.INFINITUM_GEO_ENABLED);
-        const db = eonDb(env);
-        if (db) local.archive = (run) => db.archiveRun(run);
-      }
-      return handleEonRequest(inner, splat, local);
-    }
-    return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return withSecurityHeaders(await route(request, env));
   },
 };
+
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  // The page shells hold no exercise data. Every data route below needs a sign-in.
+  // HEAD gets the same headers with no body, so a monitor probing a public page is not answered 401.
+  const page = request.method === "GET" || request.method === "HEAD" ? PAGES[url.pathname] : undefined;
+  if (page) return new Response(request.method === "HEAD" ? null : page, { headers: PAGE_HEADERS });
+  // Every API request is counted per client address before any token is checked, so a flood cannot make the Worker verify tokens without end.
+  if (url.pathname.startsWith("/api/")) {
+    const address = addressLimit.take(clientAddress(request));
+    if (!address.ok) return limited(address.retryAfterSec);
+  }
+  if (url.pathname === "/api/labyrinth") {
+    // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
+    const access = await identify(request, env, "access");
+    if (!access.ok) return denied(access);
+    if (access.person) {
+      const gate = personGate(access.person, request.method);
+      if (!gate.ok) return limited(gate.retryAfterSec);
+    }
+    return proxyLabyrinthRequest(request, env.LBRNTH_ENDPOINT, "eon");
+  }
+  const who = await identify(request, env, "cid");
+  if (!who.ok) return denied(who);
+  if (who.person) {
+    const gate = personGate(who.person, request.method);
+    if (!gate.ok) return limited(gate.retryAfterSec);
+  }
+  if (url.pathname.startsWith("/api/assurance/")) return handleAssuranceRequest(request);
+  const splat = splatOf(url);
+  if (splat !== null) {
+    // Only the Worker names the person; never pass on a copy the client sent.
+    const headers = new Headers(request.headers);
+    headers.delete(PERSON_HEADER);
+    headers.delete(CLEARANCE_HEADER);
+    headers.delete("authorization");
+    if (who.person) headers.set(PERSON_HEADER, who.person);
+    // The role a person may take comes from TEAM_LEADS (and the roster), never from the request.
+    if (who.person) headers.set(CLEARANCE_HEADER, await clearanceOf(who.person, env));
+    const inner = new Request(request, { headers });
+    if (env.EXERCISE) return env.EXERCISE.get(env.EXERCISE.idFromName(EXERCISE)).fetch(inner);
+    if (!local) {
+      local = localExercise(env.INFINITUM_GEO_ENABLED);
+      const db = eonDb(env);
+      if (db) local.archive = (run) => db.archiveRun(run);
+    }
+    return handleEonRequest(inner, splat, local);
+  }
+  return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+}
 
 function denied(w: { ok: false; status: number; error: string }): Response {
   return Response.json({ ok: false, error: w.error }, { status: w.status, headers: { "cache-control": "no-store" } });
