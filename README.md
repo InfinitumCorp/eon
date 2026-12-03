@@ -176,6 +176,8 @@ npx wrangler deploy
 
 The Worker runs without secrets. `SUPABASE_SERVICE_ROLE_KEY` (below) is optional and goes in as a Worker secret. Do not commit tokens.
 
+**Limits and headers.** `/api/*` answers 429 with `Retry-After` past 600 requests a minute per client address (counted before any token is checked), 240 reads a minute per signed-in person and 60 writes a minute per person. The counts live in each Worker isolate, so production also needs a Cloudflare Rate Limiting rule on `/api/*` (see RELEASE-NOTES.md). Every API answer carries `content-security-policy: default-src 'none'`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `cross-origin-resource-policy: same-origin` and `referrer-policy: no-referrer`.
+
 ## Supabase
 
 The live exercise stays in the Durable Object: it ticks in real time and its picture is MIL exercise data, which does not go into the shared project. The shared Infinitum Corp Supabase project (ref `ivqiskeziohbbtkcvlun`) holds only what outlives a run, in its own `eon` schema:

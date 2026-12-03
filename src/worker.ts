@@ -112,8 +112,8 @@ function personGate(person: string, method: string): { ok: true } | { ok: false;
 }
 
 /**
- * Headers every API and page answer carries. Anything the route already set wins.
- * Nothing here is a CSP: the pages set their own.
+ * Headers every API and page answer carries. Anything the route already set wins,
+ * so a page keeps the CSP it sets; an API answer loads nothing and cannot be framed.
  */
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -121,6 +121,8 @@ function withSecurityHeaders(response: Response): Response {
     "x-content-type-options": "nosniff",
     "cross-origin-resource-policy": "same-origin",
     "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+    "x-frame-options": "DENY",
   };
   for (const [name, value] of Object.entries(defaults)) if (!headers.has(name)) headers.set(name, value);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });

@@ -12,7 +12,7 @@
 
 export const REPO = "https://github.com/InfinitumCorp/eon";
 /** Last commit that changed the service this record describes. */
-export const HEAD = "3d3f8b0";
+export const HEAD = "86da520";
 export const EXERCISE = "QUIETFIELD";
 export const PRODUCT = "E(O)N™ MIL";
 export const PARENT = "ODIN°™";
@@ -66,6 +66,14 @@ export const COMMITS = [
   { sha: "860a70b", did: "Labyrinth relay forwards only the nine commands the client sends." },
   { sha: "7ae5116", did: "Concurrent roster and Cumulus ID key fetches share one outbound call." },
   { sha: "3d3f8b0", did: "Catalog pinned to its documented list; lint fails on a test file npm test does not run." },
+  { sha: "281267d", did: "Handoff record: Cumulus ID sign-in, 97.3% calibration, current HEAD." },
+  { sha: "9f0c903", did: "README: access.ts is the Labyrinth relay's check only." },
+  { sha: "736eb64", did: "Ledger verification runs in parallel batches, same first-failure answer." },
+  { sha: "ad1d896", did: "CI: auto-deploy is manual only; lint fails on scheduled workflows." },
+  { sha: "33e57ca", did: "Optional stable ledger signing key from EON_LEDGER_SEED." },
+  { sha: "40c3c0b", did: "HTTP: HEAD on a GET route answers the GET status with no body." },
+  { sha: "5928c3c", did: "Assurance: HEAD on the catalog answers 200 with no body; docs and progress." },
+  { sha: "86da520", did: "Worker: rate limits on /api/* and security headers on every answer; ws override clears dev-tool audit." },
 ] as const;
 
 export const FILES = {

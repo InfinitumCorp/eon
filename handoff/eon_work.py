@@ -12,7 +12,7 @@ It models no signal, no jamming, no weapon and no real location.
 
 REPO = "https://github.com/InfinitumCorp/eon"
 
-HEAD = "3d3f8b0"
+HEAD = "86da520"
 
 EXERCISE = "QUIETFIELD"
 
@@ -106,6 +106,38 @@ COMMITS = [
     {
         "sha": "3d3f8b0",
         "did": "Catalog pinned to its documented list; lint fails on a test file npm test does not run.",
+    },
+    {
+        "sha": "281267d",
+        "did": "Handoff record: Cumulus ID sign-in, 97.3% calibration, current HEAD.",
+    },
+    {
+        "sha": "9f0c903",
+        "did": "README: access.ts is the Labyrinth relay's check only.",
+    },
+    {
+        "sha": "736eb64",
+        "did": "Ledger verification runs in parallel batches, same first-failure answer.",
+    },
+    {
+        "sha": "ad1d896",
+        "did": "CI: auto-deploy is manual only; lint fails on scheduled workflows.",
+    },
+    {
+        "sha": "33e57ca",
+        "did": "Optional stable ledger signing key from EON_LEDGER_SEED.",
+    },
+    {
+        "sha": "40c3c0b",
+        "did": "HTTP: HEAD on a GET route answers the GET status with no body.",
+    },
+    {
+        "sha": "5928c3c",
+        "did": "Assurance: HEAD on the catalog answers 200 with no body; docs and progress.",
+    },
+    {
+        "sha": "86da520",
+        "did": "Worker: rate limits on /api/* and security headers on every answer; ws override clears dev-tool audit.",
     },
 ]
 

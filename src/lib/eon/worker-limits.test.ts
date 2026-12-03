@@ -77,6 +77,8 @@ test("API answers carry nosniff and same-origin headers; the page keeps its own 
   assert.equal(api.headers.get("cross-origin-resource-policy"), "same-origin");
   assert.equal(api.headers.get("referrer-policy"), "no-referrer");
   assert.equal(api.headers.get("cache-control"), "no-store", "the route's own header is kept");
+  assert.equal(api.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(api.headers.get("x-frame-options"), "DENY");
 
   const page = await worker.fetch(from("198.51.100.30", "/"), env);
   assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);

@@ -5,6 +5,38 @@ Branch `feat/eon-mil-backend-12h`. Backends only: the Worker in `src/`, the
 simulation with synthetic placeholders. No real threat library, no real signal
 modelling or generation. No merge and no deploy has been made; William approves both.
 
+## Ship checklist
+
+Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or deployed; William does both.
+
+**Done and verified**
+
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (184 pass) pass on this branch.
+- [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (run 3 Dec 2026, in a scratch directory, not the worktree).
+- [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
+- [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
+- [x] Secret scan and MIL rule checks in `scripts/lint.ts` pass over 82 tracked files: no `.env` or keys, and no analytics, ads, tag managers or other identity providers.
+- [x] Every `/api/*` route needs a Cumulus ID access token (the Labyrinth relay keeps its legacy Access check, see below). Unknown paths answer 404 and known paths with the wrong method answer 405.
+- [x] Request limits and headers (see "Done in the ship-readiness pass").
+- [x] Release notes in `RELEASE-NOTES.md`.
+
+**Still needs William (none of these is done by code alone)**
+
+- [ ] **Merge pull request #7.** Not merged. Requires his OK.
+- [ ] **Deploy.** `npx wrangler deploy` (or the manual `Auto deploy` workflow with the Cloudflare secrets). Not deployed.
+- [ ] **`CUMULUS_ID_AUDIENCE`.** This product's client id in the Cumulus ID realm, set as a `wrangler.toml` var. Until it is set, the deployed Worker answers 503.
+- [ ] **Cloudflare Rate Limiting rule on `/api/*`.** The Worker's limits are per isolate. Add a rule in the Cloudflare dashboard, for example 600 requests per minute per IP, to cover all isolates. Dashboard change, not code.
+- [ ] **`EON_LEDGER_SEED`.** Generate 32 random bytes yourself, base64 them, and run `wrangler secret put EON_LEDGER_SEED`. Without it, each instance has its own ledger key.
+- [ ] **Supabase (optional archive and roster).** Apply `supabase/migrations/`, expose the `eon` schema under Project Settings → API, then `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`. Unset, the Worker uses `TEAM_LEADS` only.
+- [ ] **Auto-deploy secrets** (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) if you want the manual deploy job to run.
+- [ ] **Decisions in the queue** (`C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md`): Labyrinth sign-in (a, b or c); run archive idempotency key; ledger verification cost; team-lead grant routes; whether the auto-deploy cron comes back (it is off).
+
+**Known and accepted for this release**
+
+- The console page's CSP still allows inline script (`script-src 'unsafe-inline'`). Removing it means moving the console's script out of the HTML: a front-end change, outside this backend brief.
+- Rate limits are per isolate. A determined client can spread requests across isolates; the Cloudflare rule above is the real control.
+- The front-end Cumulus ID sign-in screen is not part of this backend brief (see Open items).
+
 ## Gates (run before every commit)
 
 | Command | What it checks |
@@ -12,7 +44,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 169 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 184 tests (request limits and response headers included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -113,6 +145,15 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 - **HEAD on the read routes.** `HEAD` on a GET route (`/api/eon/health`, `picture`, `wrist`, and so on) answers the same status as `GET` with no body, instead of a 405. Uptime probes that use HEAD now see the real answer. A POST route still answers 405 naming POST, and an unknown path stays 404. Tests in `src/lib/eon/http.test.ts`.
 - **HEAD on the Assurance catalog.** `HEAD /api/assurance/catalog` answers 200 with no body. `HEAD /api/assurance/normalize` is still a 405 naming POST. Test in `src/assurance/assurance.test.ts`.
+
+## Done in the ship-readiness pass (3 Dec 2026)
+
+- **Request limits on `/api/*` (`src/worker.ts`, `src/lib/eon/rate-limit.ts`).** Per client address, 600 requests a minute, counted before any token is checked, so a flood cannot make the Worker run signature checks. Per signed-in person: 240 reads and 60 writes a minute. Past a limit the answer is 429 with `Retry-After`. The Labyrinth relay is also capped per person. Tests in `rate-limit.test.ts` (limiter, bounded map) and `worker-limits.test.ts` (routes).
+- **Security headers on every answer.** API answers carry `content-security-policy: default-src 'none'; frame-ancestors 'none'`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `cross-origin-resource-policy: same-origin` and `referrer-policy: no-referrer`. A route's own header wins; a page keeps the CSP it sets.
+- **Dev-tool advisories cleared.** `overrides: { ws: "^8.23.1" }` in `package.json` moves the `ws` copy under wrangler and miniflare to 8.23.1. `npm audit` reports 0 vulnerabilities. Nothing in the Worker bundle changed for this; wrangler is a dev dependency.
+- **Handoff record.** `handoff/eon_work.ts` named HEAD `3d3f8b0` and was eight commits behind. It now names `86da520` and lists the commits since, and `npm run handoff` regenerated the JavaScript and Python copies.
+- **Release notes.** `RELEASE-NOTES.md` at the repository root.
+- **CI on the branch.** Workflows run on pushes to `main` and on pull requests, so the branch had no run until pull request #7 was opened. That run is green (see Ship checklist).
 
 ## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
 
