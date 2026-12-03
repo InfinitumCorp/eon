@@ -213,3 +213,22 @@ test("POST: an unexpected server error answers a fixed 500 message and never ech
     console.error = originalError;
   }
 });
+
+test("HEAD: a GET route answers the same status with no body, so an uptime probe sees the real answer", async () => {
+  const health = await call("HEAD", "health");
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  assert.equal(await health.text(), "");
+  const picture = await call("HEAD", "picture", { query: "role=operator", headers: OPERATOR });
+  assert.equal(picture.status, 200);
+  assert.equal(await picture.text(), "");
+  assert.equal((await call("HEAD", "picture", { query: "role=nobody" })).status, 400, "a HEAD keeps the GET status for a bad role");
+  assert.equal((await call("HEAD", "wrist", { query: "unit=eon-99" })).status, 404);
+});
+
+test("HEAD: a POST route is still a 405 naming POST, and an unknown path is a 404", async () => {
+  const sweep = await call("HEAD", "sweep");
+  assert.equal(sweep.status, 405);
+  assert.equal(sweep.headers.get("allow"), "POST");
+  assert.equal((await call("HEAD", "nope")).status, 404);
+});

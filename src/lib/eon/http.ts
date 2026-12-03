@@ -139,6 +139,11 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     return r;
   };
   try {
+    // HEAD on a GET route answers exactly as GET does, with no body, so uptime probes that use HEAD see the real status.
+    if (request.method === "HEAD" && GET_PATHS.has(path)) {
+      const got = await handleEonRequest(new Request(request.url, { method: "GET", headers: request.headers }), splat, exercise);
+      return new Response(null, { status: got.status, headers: got.headers });
+    }
     // A known path with the wrong method is a 405 naming the method it takes; an unknown path is a 404.
     if (request.method === "GET" && !GET_PATHS.has(path)) {
       return POST_PATHS.has(path) ? methodNotAllowed("POST") : json({ ok: false, error: "Not found." }, 404);
