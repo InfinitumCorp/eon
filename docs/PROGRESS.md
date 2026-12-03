@@ -40,6 +40,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **HEAD on the page shells.** `HEAD /`, `/wrist` and `/assurance` answer the page headers with no body, not a 401 sign-in answer. Test in `worker-auth.test.ts`.
 - **Labyrinth relay forwards only the client's commands.** The relay refuses an action that is not one of the nine the thin client sends (`LABYRINTH_ACTIONS`) with a 400 before the central service sees it. Test in `labyrinth.test.ts`.
 
+- **Lint fails on a test file that npm test does not run.** `scripts/lint.ts` checks every tracked `*.test.ts` against the `test` script in `package.json`. The Assurance tests had been left out of it once without any signal.
+
 ## Open items (need a person)
 
 - **`CUMULUS_ID_AUDIENCE` is not set.** It is this product's client id in the Cumulus ID realm and is not in the repo. Until it is set, the deployed Worker answers 503. Set it as a `wrangler.toml` var (not a secret) once issued.

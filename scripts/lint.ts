@@ -6,6 +6,7 @@
  *   - no analytics, ads, tag managers or Amazon Cognito anywhere in the backend
  *   - no tabs or trailing whitespace in TypeScript sources
  *   - wrangler.toml carries configuration only, never a credential
+ *   - every *.test.ts file is named in the npm test script, so none is silently skipped
  *
  * Files come from `git ls-files`, so ignored and generated output is skipped.
  * Run with: npm run lint
@@ -101,6 +102,19 @@ wrangler.split("\n").forEach((line, i) => {
     findings.push({ file: "wrangler.toml", line: i + 1, rule: "secret-like name in wrangler.toml: use wrangler secret put" });
   }
 });
+
+// A test file that `npm test` does not name is never run. The Assurance tests were silently skipped like this once.
+let testScript = "";
+try {
+  testScript = String((JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")) as { scripts?: Record<string, string> }).scripts?.test ?? "");
+} catch {
+  findings.push({ file: "package.json", line: 1, rule: "package.json is missing or unreadable" });
+}
+const namedInTest = new Set(testScript.split(/\s+/).map((t) => t.replace(/^\.\//, "")));
+for (const file of files) {
+  if (!/\.test\.ts$/.test(file)) continue;
+  if (!namedInTest.has(file)) findings.push({ file, line: 1, rule: "test file is not run by npm test (add it to the test script)" });
+}
 
 if (findings.length) {
   for (const f of findings) console.error(`${f.file}:${f.line}: ${f.rule}`);
