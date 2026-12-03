@@ -102,3 +102,28 @@ test("the person header is attached to actions and echoed to the viewer", async 
   assert.equal(r.status, 200);
   assert.equal((await r.json()).viewer, "op@example.com");
 });
+
+test("POST: a JSON body that is not an object (null, array, number, string) is a 400, never a 500", async () => {
+  for (const body of ["null", "[]", "42", '"sweep"']) {
+    assert.equal((await call("POST", "sweep", { body })).status, 400, `body ${body} must be a 400`);
+  }
+});
+
+test("GET: health, the ODIN feed and /me answer without a role", async () => {
+  const health = await call("GET", "health");
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).ok, true);
+  assert.equal((await call("GET", "feed/odin")).status, 200);
+  const me = await call("GET", "me", { headers: { ...OPERATOR, [PERSON_HEADER]: "op@example.com" } });
+  assert.equal(me.status, 200);
+  const body = await me.json();
+  assert.equal(body.viewer, "op@example.com");
+  assert.equal(body.teamLead, false, "an operator sign-in is not a team lead");
+});
+
+test("POST: a team lead can quarantine a device and start and stop the clock; an operator cannot", async () => {
+  assert.equal((await call("POST", "quarantine", { body: { role: "teamlead", unitId: "eon-1", on: true }, headers: LEAD })).status, 200);
+  assert.equal((await call("POST", "quarantine", { body: { role: "operator", unitId: "eon-1", on: true }, headers: OPERATOR })).status, 403, "operators may not quarantine");
+  assert.equal((await call("POST", "clock", { body: { role: "teamlead", on: true }, headers: LEAD })).status, 200);
+  assert.equal((await call("POST", "clock", { body: { role: "teamlead", on: false }, headers: LEAD })).status, 200);
+});

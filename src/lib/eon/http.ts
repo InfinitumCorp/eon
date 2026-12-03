@@ -190,7 +190,9 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     }
     if (request.method !== "POST") return json({ ok: false, error: "Not found." }, 404);
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    // Only a JSON object is a body; null, arrays, numbers and strings read as empty so the field checks answer 400.
+    const raw: unknown = await request.json().catch(() => null);
+    const body = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
     const parsed = parseAction(path, body);
     if (!parsed) return json({ ok: false, error: "Not found." }, 404);
     cleared(parsed.role);
