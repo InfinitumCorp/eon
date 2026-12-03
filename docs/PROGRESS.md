@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 168 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 169 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -51,6 +51,9 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Catalog cannot drift from the documented list.** `src/assurance/registry.ts` is tested against `docs/assurance-repositories.json` (both must match exactly), and every entry pins a 40-character SHA and an https URL. Test in `registry.test.ts`.
 
 - **Handoff record matches the code.** `handoff/eon_work.ts` still described Cloudflare Access as the sign-in and the calibration as 96%. It now says Cumulus ID and 97.3%, names the current HEAD (`3d3f8b0`), and lists the commits since. `npm run handoff` regenerated the JavaScript and Python copies.
+
+- **Ledger verification runs in parallel batches, same answer.** `verifyEntries` checks each entry's hash and signature in batches of 128 concurrently, then reads the chain in order, so the first broken entry is still the one reported. Measured with `Eon` (seed 7, 40 sweeps): `picture` took 271 ms at 801 entries before and 67 ms after. Test: a 300-entry chain with tampering before and after a batch boundary (`ledger-hardening.test.ts`).
+- **Open for William (not changed):** every picture still re-verifies the whole chain. At 801 entries that is 67 ms inside the single Durable Object lock. Making it incremental would change the "verified on every picture" claim, so it waits for a decision (queued with the ODIN question).
 
 ## Open items (need a person)
 

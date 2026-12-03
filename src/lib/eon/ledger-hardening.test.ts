@@ -149,3 +149,27 @@ test("timestamps must be the toISOString shape, so a loose date string cannot be
   const sig = hex(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, enc.encode(`E(O)N-LEDGER-V1\n${hash}`)));
   assert.equal((await verifyEntries([{ ...body, hash, signature: sig } as LedgerEntry], pair.publicKey)).ok, false);
 });
+
+test("a long chain (past one verification batch) reports the first broken entry, not a later one", async () => {
+  const ledger = await Ledger.create();
+  for (let i = 0; i < 300; i++) {
+    await ledger.append({ timestamp: new Date(Date.UTC(2026, 11, 3) + i * 1000).toISOString(), type: "t", actor: "a", subject: "s", payload: { i } });
+  }
+  const exp = { head: ledger.head, entries: ledger.entries.map((e) => ({ ...e })), publicKey: await ledger.publicKeyHex() };
+  assert.equal((await verifyExport(exp)).ok, true, "a clean 300-entry chain verifies");
+
+  // A bad signature at 10 and a changed payload at 200: the earlier one is the one reported.
+  const both = { ...exp, entries: exp.entries.map((e) => ({ ...e })) };
+  both.entries[200] = { ...both.entries[200], payload: { i: "changed" } };
+  both.entries[10] = { ...both.entries[10], signature: "00".repeat(64) };
+  assert.equal((await verifyExport(both)).brokenAt, 10);
+
+  // Only the later one changed: it is reported at its own index, not at a batch boundary.
+  const late = { ...exp, entries: exp.entries.map((e) => ({ ...e })) };
+  late.entries[200] = { ...late.entries[200], payload: { i: "changed" } };
+  assert.equal((await verifyExport(late)).brokenAt, 200);
+
+  // A cut-off tail is reported at the length the file claims to have.
+  const cut = { ...exp, entries: exp.entries.slice(0, 150) };
+  assert.equal((await verifyExport(cut)).ok, false);
+});
