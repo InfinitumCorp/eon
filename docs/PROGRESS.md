@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 162 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 166 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -45,6 +45,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **One roster call and one key fetch per burst.** Requests that arrive while the team-lead roster is refreshing wait for that one Supabase call (`TeamLeadCache`), and sign-ins that arrive while the realm keys are being fetched share that fetch (`cumulus-id.ts`). Before, a burst after expiry made one call per request. Tests in `supabase.test.ts` and `cumulus-id.test.ts`.
 
 - **Calibration claim matched to the run.** `npm run calibrate` (100 seeds, 5,100 fixes) measures 97.3% inside the 95% ellipse, not the 96% the README stated. The README now says 97.3% and the date of the run.
+
+- **Local advisory guards are tested.** The input checks of `scripts/assurance-ai.ts` (local model ids only, no cloud route, severity and count checks, the 100-finding batch limit, the 1 MiB cap) moved to `src/assurance/advisory.ts` with tests in `advisory.test.ts`. The script still sends only title, source and severity to loopback Ollama.
 
 ## Open items (need a person)
 

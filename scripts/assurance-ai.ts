@@ -1,20 +1,12 @@
 import { readFile, stat } from "node:fs/promises";
+import { advisoryInput, isLocalModelId, MAX_REPORT_BYTES } from "../src/assurance/advisory.ts";
 /** Explicit local-only inference. No tools or hosted-provider fallback. */
 const [path, model] = process.argv.slice(2);
-if (!path || !model || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(model) || /cloud/i.test(model)) {
+if (!path || !model || !isLocalModelId(model)) {
   throw new Error("Usage: node --experimental-strip-types scripts/assurance-ai.ts <normalized-report.json> <installed-local-model-id>");
 }
-if ((await stat(path)).size > 1048576) throw new Error("Maximum report size is 1 MiB.");
-const report = JSON.parse(await readFile(path, "utf8"));
-if (!report || !Array.isArray(report.findings) || report.findings.length > 2000) throw new Error("Expected a normalized findings report.");
-// Counts are recomputed; neither counts nor instructions from the report are trusted.
-const counts: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
-const findings = report.findings.map((f: Record<string, unknown>) => {
-  if (!f || typeof f !== "object" || typeof f.severity !== "string" || !Object.hasOwn(counts, f.severity)) throw new Error("Invalid finding severity.");
-  counts[f.severity]++;
-  return { title: String(f.title ?? "").slice(0, 200), severity: f.severity, source: String(f.source ?? "").slice(0, 40) };
-});
-if (findings.length > 100) throw new Error("AI review accepts up to 100 findings at a time. Split this report before continuing.");
+if ((await stat(path)).size > MAX_REPORT_BYTES) throw new Error("Maximum report size is 1 MiB.");
+const { counts, findings } = advisoryInput(JSON.parse(await readFile(path, "utf8")));
 const response = await fetch("http://127.0.0.1:11434/api/chat", {
   method: "POST", redirect: "error", signal: AbortSignal.timeout(120000),
   headers: { "content-type": "application/json" },
@@ -29,7 +21,7 @@ const chunks: Uint8Array[] = []; let length = 0;
 while (true) {
   const { value, done } = await reader.read(); if (done) break;
   length += value.byteLength;
-  if (length > 1048576) { await reader.cancel(); throw new Error("Model response exceeded 1 MiB."); }
+  if (length > MAX_REPORT_BYTES) { await reader.cancel(); throw new Error("Model response exceeded 1 MiB."); }
   chunks.push(value);
 }
 const bytes = new Uint8Array(length); let offset = 0;
