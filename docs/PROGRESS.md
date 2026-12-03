@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (184 pass) pass on this branch.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (186 pass) pass on this branch.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (run 3 Dec 2026, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
@@ -44,7 +44,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 185 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 186 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -140,6 +140,13 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 ## Done after 07:00 MSK (3 Dec 2026)
 
 - **Stable ledger signer (optional).** `EON_LEDGER_SEED` (Worker secret, base64, 32 bytes) derives the Ed25519 key, so the public key survives restarts and a pinned key keeps verifying. Unset keeps the per-instance key. `signer: stable | ephemeral` on health and ledger. Tests in `ledger-hardening.test.ts` (seed reproducibility, wrong length, verify against the seeded key, base64 decode).
+
+## Done in the 12-hour ship build (3 Dec 2026, from 08:15 MSK)
+
+- **Rate limiter evicts the least recently used key.** When the per-address or per-person map was full, a key whose window had reopened kept its old place, so an active key could be evicted as "oldest". The map is now kept in recency order. Test in `rate-limit.test.ts` fails on the old code and passes on the fix.
+- **Local smoke run.** `npm run dev` answers the console, picture, wrist, ODIN feed, ledger, report, `/me`, sweep, clock and reset routes as expected (200s), an unknown route as 404, and a non-JSON body as 400.
+- **Handoff record regenerates with no drift.** `npm run handoff` reproduces the committed `handoff/` files exactly.
+- **Reviewed, no change needed.** Cumulus ID verifier (ES256 only, `typ` must be `Bearer`, issuer and audience checked, forced key refetch rate-limited), request body caps (streamed, cut off at the limit), the Labyrinth relay (action allow-list, `redirect: "error"`, 10 s timeout) and the team-lead roster cache (a stale list is not trusted past 10 minutes).
 
 ## Done in the 6-hour MIL backend build (3 Dec 2026, after 07:15 MSK)
 
