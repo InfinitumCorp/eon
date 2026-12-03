@@ -217,6 +217,8 @@ export async function handleEonRequest(request: Request, splat: string, exercise
   } catch (error) {
     if (error instanceof BadRequest) return json({ ok: false, error: error.message }, 400);
     if (error instanceof Forbidden) return json({ ok: false, error: error.message }, 403);
-    return json({ ok: false, error: error instanceof Error ? error.message : "The exercise backend failed." }, 500);
+    // Internal detail stays in the Worker log; the client gets a fixed message, never a stack or a storage error.
+    console.error("E(O)N™ request failed:", error);
+    return json({ ok: false, error: "The exercise backend failed." }, 500);
   }
 }

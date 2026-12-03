@@ -181,3 +181,22 @@ test("POST: the 8 KB limit is inclusive: a body of exactly MAX_BODY_BYTES is par
   assert.equal((await call("POST", "sweep", { body: atLimit, headers: OPERATOR })).status, 200);
   assert.equal((await call("POST", "sweep", { body: pad(MAX_BODY_BYTES - base + 1), headers: OPERATOR })).status, 413);
 });
+
+test("POST: an unexpected server error answers a fixed 500 message and never echoes the internal detail", async () => {
+  const failing = {
+    act: async () => {
+      throw new Error("SQLITE_CORRUPT: /private/storage/page 17 at 0xdeadbeef");
+    },
+  } as unknown as Exercise;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const r = await handleEonRequest(new Request("http://x/api/eon/sweep", { method: "POST", body: JSON.stringify({ role: "operator" }), headers: { "content-type": "application/json" } }), "sweep", failing);
+    assert.equal(r.status, 500);
+    const body = await r.json();
+    assert.equal(body.error, "The exercise backend failed.");
+    assert.doesNotMatch(JSON.stringify(body), /SQLITE|private|deadbeef/);
+  } finally {
+    console.error = originalError;
+  }
+});
