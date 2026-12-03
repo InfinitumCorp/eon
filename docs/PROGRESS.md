@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (193 pass) pass on this branch.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (197 pass) pass on this branch.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
 - [x] `npm audit`: 0 vulnerabilities. Three high advisories in the dev-only wrangler and miniflare chain (`ws`) are cleared by the `overrides` entry in `package.json`.
@@ -34,7 +34,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Known and accepted for this release**
 
-- The console page's CSP still allows inline script (`script-src 'unsafe-inline'`). Removing it means moving the console's script out of the HTML: a front-end change, outside this backend brief.
+- The page shells keep `style-src 'unsafe-inline'`: the console sets bar-meter widths with `style=` attributes at run time, which a hash cannot cover. Scripts on the pages are allowed by hash only (see the 12-hour ship build below).
 - Rate limits are per isolate. A determined client can spread requests across isolates; the Cloudflare rule above is the real control.
 - The front-end Cumulus ID sign-in screen is not part of this backend brief (see Open items).
 
@@ -45,7 +45,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 193 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
+| `npm test` | 197 tests (request limits, response headers and clock re-arm included): exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -143,6 +143,8 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 - **Stable ledger signer (optional).** `EON_LEDGER_SEED` (Worker secret, base64, 32 bytes) derives the Ed25519 key, so the public key survives restarts and a pinned key keeps verifying. Unset keeps the per-instance key. `signer: stable | ephemeral` on health and ledger. Tests in `ledger-hardening.test.ts` (seed reproducibility, wrong length, verify against the seeded key, base64 decode).
 
 ## Done in the 12-hour ship build (3 Dec 2026, from 08:15 MSK)
+
+- **Page scripts allowed by hash, not `'unsafe-inline'` (`src/lib/eon/csp.ts`).** The `/`, `/wrist` and `/assurance` CSP hashes each inline `<script>` block (SHA-256 of the served bytes) and allows only those. A page with a script tag that is not a plain inline block is refused at build of the header, so it cannot silently fail. Tests in `src/lib/eon/csp.test.ts` compare the hashes with the bytes the Worker serves. Styles keep `'unsafe-inline'` (see Known and accepted).
 
 - **One API surface.** The bare `/health` route is gone. The exercise lives only under `/api/eon/*` (and `/api/assurance/*` for Assurance), so `/health` answers 404 like any unknown path. Any path outside `/api/` now answers 404 before the per-address limit or any token check runs, so an unknown path costs no signature work. Test in `worker-auth.test.ts`; the Worker tests that probed `/health` now probe `/api/eon/health`.
 

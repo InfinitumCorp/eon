@@ -21,6 +21,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Changed
 
+- Page shells (`/`, `/wrist`, `/assurance`): scripts are allowed by SHA-256 hash of each inline script block, not `'unsafe-inline'`. Styles keep `'unsafe-inline'` for the console's run-time bar widths.
 - Known path with the wrong method: 405 with an `Allow` header. Unknown path: 404.
 - **Breaking for probes:** the bare `/health` route is removed. Use `/api/eon/health` (or `HEAD /api/eon/health`). Any path outside `/api/` answers 404 before any limit or token check.
 - A POST body is capped at 8 KB (413 above that). The Labyrinth relay accepts up to 2 MiB; the Assurance normalizer up to 1 MiB.

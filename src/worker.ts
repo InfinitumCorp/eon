@@ -1,3 +1,4 @@
+import { pageContentSecurityPolicy } from "./lib/eon/csp.ts";
 import { geoRoutingFromEnv } from "./lib/eon/geo-routing.ts";
 import { ledgerSeedFromBase64 } from "./lib/eon/ledger.ts";
 import { proxyLabyrinthRequest } from "./labyrinth/index.ts";
@@ -200,10 +201,21 @@ const PAGES: Record<string, string> = { "/": CONSOLE_HTML, "/wrist": WRIST_HTML,
 const PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "no-store",
-  "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };
+
+/** Page CSP, computed once per page from its own script blocks (scripts by hash, no unsafe-inline for scripts). */
+const pageCspByPath = new Map<string, Promise<string>>();
+
+function pageCsp(path: string, html: string): Promise<string> {
+  let csp = pageCspByPath.get(path);
+  if (!csp) {
+    csp = pageContentSecurityPolicy(html);
+    pageCspByPath.set(path, csp);
+  }
+  return csp;
+}
 
 /** The exercise path under /api/eon, or null for any other path. The only exercise route is /api/eon/*. */
 function splatOf(url: URL): string | null {
@@ -275,7 +287,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   // The page shells hold no exercise data. Every data route below needs a sign-in.
   // HEAD gets the same headers with no body, so a monitor probing a public page is not answered 401.
   const page = request.method === "GET" || request.method === "HEAD" ? PAGES[url.pathname] : undefined;
-  if (page) return new Response(request.method === "HEAD" ? null : page, { headers: PAGE_HEADERS });
+  if (page) {
+    const headers = { ...PAGE_HEADERS, "content-security-policy": await pageCsp(url.pathname, page) };
+    return new Response(request.method === "HEAD" ? null : page, { headers });
+  }
   // Anything outside /api/ is not a route: answer 404 before any token is checked, so an unknown path costs no signature work.
   if (!url.pathname.startsWith("/api/")) {
     return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
