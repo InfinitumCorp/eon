@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { canonicalize, GENESIS, Ledger, type LedgerExport, verifyEntries, verifyExport } from "./ledger.ts";
+import type { LedgerEntry } from "./types.ts";
+
+const enc = new TextEncoder();
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function sha256Hex(text: string) {
+  return hex(await crypto.subtle.digest("SHA-256", enc.encode(text)));
+}
+
+async function chain(n: number): Promise<{ exp: LedgerExport; ledger: Ledger }> {
+  const ledger = await Ledger.create();
+  for (let i = 0; i < n; i++) {
+    await ledger.append({ timestamp: new Date(Date.UTC(2026, 11, 3, 0, i)).toISOString(), type: "sweep", actor: "operator", subject: "eon-1", payload: { i } });
+  }
+  return { ledger, exp: { head: ledger.head, entries: ledger.entries, publicKey: await ledger.publicKeyHex() } };
+}
+
+async function publicKeyOf(exp: LedgerExport): Promise<CryptoKey> {
+  const raw = new Uint8Array(exp.publicKey.match(/../g)!.map((h) => Number.parseInt(h, 16)));
+  return crypto.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]);
+}
+
+test("an extra field on an entry breaks the chain at that entry", async () => {
+  const { exp } = await chain(3);
+  const tampered = structuredClone(exp);
+  (tampered.entries[1] as LedgerEntry & { note?: string }).note = "added after signing";
+  const r = await verifyExport(tampered);
+  assert.equal(r.ok, false);
+  assert.equal(r.brokenAt, 1, "a field outside the hash is refused, not ignored");
+});
+
+test("an entry with a wrong type breaks the chain at that entry", async () => {
+  const { exp } = await chain(3);
+  const badSeq = structuredClone(exp);
+  (badSeq.entries[2] as unknown as Record<string, unknown>).seq = "2";
+  assert.equal((await verifyExport(badSeq)).brokenAt, 2);
+
+  const badTime = structuredClone(exp);
+  (badTime.entries[0] as unknown as Record<string, unknown>).timestamp = "not a time";
+  assert.equal((await verifyExport(badTime)).brokenAt, 0);
+
+  const badPayload = structuredClone(exp);
+  (badPayload.entries[1] as unknown as Record<string, unknown>).payload = ["not", "an", "object"];
+  assert.equal((await verifyExport(badPayload)).brokenAt, 1);
+});
+
+test("a signature made over the bare hash, without the ledger's domain prefix, is refused", async () => {
+  // A foreign key signs the hash with no prefix; the verifier must not accept it as a ledger entry.
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const body = { seq: 0, prevHash: GENESIS, timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "operator", subject: "eon-1", payload: {} };
+  const hash = await sha256Hex(canonicalize(body));
+  const bare = hex(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, enc.encode(hash)));
+  const entry = { ...body, hash, signature: bare } as LedgerEntry;
+  assert.equal((await verifyEntries([entry], pair.publicKey)).ok, false);
+});
+
+test("a correctly prefixed signature from the right key verifies (control for the test above)", async () => {
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const body = { seq: 0, prevHash: GENESIS, timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "operator", subject: "eon-1", payload: {} };
+  const hash = await sha256Hex(canonicalize(body));
+  const sig = hex(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, enc.encode(`E(O)N-LEDGER-V1\n${hash}`)));
+  assert.equal((await verifyEntries([{ ...body, hash, signature: sig } as LedgerEntry], pair.publicKey)).ok, true);
+});
+
+test("the canonical form refuses values that JSON would silently change", () => {
+  assert.throws(() => canonicalize({ x: Number.NaN }), TypeError);
+  assert.throws(() => canonicalize({ x: Number.POSITIVE_INFINITY }), TypeError);
+  assert.throws(() => canonicalize({ x: 1n }), TypeError);
+  assert.throws(() => canonicalize({ x: () => 1 }), TypeError);
+  assert.throws(() => canonicalize([1, undefined]), TypeError);
+  assert.equal(canonicalize({ b: 1, a: [null, true, "s"], c: undefined }), '{"a":[null,true,"s"],"b":1}');
+});
+
+test("the ledger refuses to append what verification would later refuse", async () => {
+  const ledger = await Ledger.create();
+  const base = { timestamp: "2026-12-03T00:00:00.000Z", type: "sweep", actor: "operator", subject: "eon-1" };
+  await assert.rejects(ledger.append({ ...base, payload: { bad: Number.NaN } }), TypeError);
+  await assert.rejects(ledger.append({ ...base, payload: [] as unknown as Record<string, unknown> }), TypeError);
+  await assert.rejects(ledger.append({ ...base, subject: "x".repeat(300), payload: {} }), TypeError);
+  await assert.rejects(ledger.append({ ...base, timestamp: "yesterday", payload: {} }), TypeError);
+  assert.equal(ledger.entries.length, 0);
+});
+
+test("a malformed public key is refused without throwing", async () => {
+  const { exp } = await chain(2);
+  const short = await verifyExport({ ...exp, publicKey: "ab" });
+  assert.equal(short.ok, false);
+  const nonsense = await verifyExport({ ...exp, publicKey: "00".repeat(32) });
+  assert.equal(nonsense.ok, false, "a key that does not match the signatures never verifies");
+  assert.ok(await publicKeyOf(exp));
+});

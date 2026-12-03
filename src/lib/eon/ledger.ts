@@ -8,9 +8,39 @@ import type { LedgerEntry } from "./types.ts";
  */
 export const GENESIS = "0".repeat(64);
 
+/**
+ * Domain separation for the signature. The signed bytes are this prefix plus
+ * the entry's SHA-256 hash, so a signature made for some other protocol over
+ * a hash cannot be replayed as a ledger entry.
+ */
+const SIGNED_PREFIX = "E(O)N-LEDGER-V1\n";
+
+const ENTRY_KEYS = ["seq", "prevHash", "timestamp", "type", "actor", "subject", "payload", "hash", "signature"] as const;
+const HEX64 = /^[0-9a-f]{64}$/;
+const HEX128 = /^[0-9a-f]{128}$/;
+const MAX_TEXT = 256;
+
+/**
+ * Canonical JSON for hashing. Only JSON data is allowed: non-finite numbers,
+ * bigints, functions, symbols and undefined array slots would make two
+ * different payloads hash alike, so they are refused.
+ */
 export function canonicalize(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Ledger payloads take finite numbers only.");
+    return JSON.stringify(value);
+  }
+  if (typeof value !== "object") throw new TypeError(`Ledger payloads cannot carry a ${typeof value}.`);
+  if (Array.isArray(value)) {
+    return `[${value
+      .map((v) => {
+        if (v === undefined) throw new TypeError("Ledger payload arrays cannot hold undefined.");
+        return canonicalize(v);
+      })
+      .join(",")}]`;
+  }
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj)
     .filter((k) => obj[k] !== undefined)
@@ -47,16 +77,51 @@ export interface VerifyResult {
   brokenAt?: number;
 }
 
-/** Check a run of entries: sequence, hash chain, each hash, each signature. */
+/**
+ * Shape check for one entry: exactly the known fields, with the right types.
+ * An extra field would sit outside the hash, so it is refused, not ignored.
+ */
+function wellFormed(e: unknown): e is LedgerEntry {
+  if (!e || typeof e !== "object" || Array.isArray(e)) return false;
+  const keys = Object.keys(e);
+  if (keys.length !== ENTRY_KEYS.length || !ENTRY_KEYS.every((k) => keys.includes(k))) return false;
+  const x = e as Record<string, unknown>;
+  const text = (v: unknown) => typeof v === "string" && v.length <= MAX_TEXT;
+  return (
+    Number.isSafeInteger(x.seq) &&
+    (x.seq as number) >= 0 &&
+    typeof x.prevHash === "string" &&
+    HEX64.test(x.prevHash) &&
+    typeof x.hash === "string" &&
+    HEX64.test(x.hash) &&
+    typeof x.signature === "string" &&
+    HEX128.test(x.signature) &&
+    typeof x.timestamp === "string" &&
+    !Number.isNaN(Date.parse(x.timestamp)) &&
+    text(x.type) &&
+    text(x.actor) &&
+    text(x.subject) &&
+    typeof x.payload === "object" &&
+    x.payload !== null &&
+    !Array.isArray(x.payload)
+  );
+}
+
+/** Check a run of entries: shape, sequence, hash chain, each hash, each signature. */
 export async function verifyEntries(entries: readonly LedgerEntry[], publicKey: CryptoKey): Promise<VerifyResult> {
   let prev = GENESIS;
   for (const [i, e] of entries.entries()) {
     const broken = { ok: false, length: entries.length, brokenAt: i };
+    if (!wellFormed(e)) return broken;
     if (e.seq !== i || e.prevHash !== prev) return broken;
-    if (typeof e.signature !== "string" || !/^[0-9a-f]{128}$/.test(e.signature)) return broken;
-    const hash = await sha256Hex(bodyOf(e));
+    let hash: string;
+    try {
+      hash = await sha256Hex(bodyOf(e));
+    } catch {
+      return broken;
+    }
     if (hash !== e.hash) return broken;
-    const good = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, unhex(e.signature), enc.encode(hash));
+    const good = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, unhex(e.signature), enc.encode(SIGNED_PREFIX + hash));
     if (!good) return broken;
     prev = e.hash;
   }
@@ -76,10 +141,15 @@ export interface LedgerExport {
  * checks that the stated head is the last entry's hash.
  */
 export async function verifyExport(exp: LedgerExport): Promise<VerifyResult & { head?: string }> {
-  if (!exp || !Array.isArray(exp.entries) || typeof exp.publicKey !== "string" || !/^[0-9a-f]{64}$/.test(exp.publicKey)) {
+  if (!exp || !Array.isArray(exp.entries) || typeof exp.publicKey !== "string" || !HEX64.test(exp.publicKey)) {
     return { ok: false, length: 0, brokenAt: 0 };
   }
-  const key = await crypto.subtle.importKey("raw", unhex(exp.publicKey), { name: "Ed25519" }, false, ["verify"]);
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey("raw", unhex(exp.publicKey), { name: "Ed25519" }, false, ["verify"]);
+  } catch {
+    return { ok: false, length: exp.entries.length, brokenAt: 0 };
+  }
   const r = await verifyEntries(exp.entries, key);
   if (!r.ok) return r;
   const head = exp.entries.at(-1)?.hash ?? GENESIS;
@@ -114,10 +184,16 @@ export class Ledger {
   }
 
   async append(input: { timestamp: string; type: string; actor: string; subject: string; payload: Record<string, unknown> }) {
+    // Refuse at write time what verification would refuse later, so the chain never holds an entry that cannot be checked.
+    if (!input.payload || typeof input.payload !== "object" || Array.isArray(input.payload)) throw new TypeError("Ledger payloads are objects.");
+    for (const field of [input.type, input.actor, input.subject]) {
+      if (typeof field !== "string" || field.length > MAX_TEXT) throw new TypeError("Ledger type, actor and subject are short text.");
+    }
+    if (Number.isNaN(Date.parse(input.timestamp))) throw new TypeError("Ledger timestamps must be ISO 8601.");
     const body: Body = { seq: this.entries.length, prevHash: this.head, ...input };
     const canonical = bodyOf(body);
     const hash = await sha256Hex(canonical);
-    const sig = await crypto.subtle.sign({ name: "Ed25519" }, this.keys.privateKey, enc.encode(hash));
+    const sig = await crypto.subtle.sign({ name: "Ed25519" }, this.keys.privateKey, enc.encode(SIGNED_PREFIX + hash));
     const entry: LedgerEntry = { ...body, hash, signature: hex(sig) };
     this.entries.push(entry);
     return entry;
