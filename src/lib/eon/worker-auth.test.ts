@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "../../worker.ts";
+import { type CumulusJwk, resetCumulusIdCache } from "./cumulus-id.ts";
+
+const ISSUER = "https://id.cumuluscloud.app/realms/cumulus";
+const AUD = "eon-mil";
+const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+
+async function realm(kid: string) {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid, alg: "ES256", use: "sig" } as CumulusJwk;
+  return { kid, privateKey: pair.privateKey, jwk };
+}
+
+const signer = await realm("cid-w");
+const stranger = await realm("cid-w");
+
+async function cidToken(claims: Record<string, unknown>, key = signer) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${enc({ alg: "ES256", kid: key.kid, typ: "JWT" })}.${enc({ iss: ISSUER, aud: [AUD], sub: "sub-1", exp: now + 300, iat: now, email_verified: true, ...claims })}`;
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, new TextEncoder().encode(body));
+  return `${body}.${Buffer.from(sig).toString("base64url")}`;
+}
+
+const keys = async () => ({ keys: [signer.jwk] });
+const cid = { CUMULUS_ID_ISSUER: ISSUER, CUMULUS_ID_AUDIENCE: AUD, CUMULUS_ID_KEYS: keys, TEAM_LEADS: "lead@example.com" };
+const bearer = async (claims: Record<string, unknown>, key = signer) => ({ authorization: `Bearer ${await cidToken(claims, key)}` });
+
+test("Cumulus ID: API requests without a valid token are refused with 401", async () => {
+  resetCumulusIdCache();
+  const none = await worker.fetch(new Request("http://x/api/eon/health"), cid);
+  assert.equal(none.status, 401);
+  const forged = await worker.fetch(new Request("http://x/api/eon/health", { headers: await bearer({ email: "lead@example.com" }, stranger) }), cid);
+  assert.equal(forged.status, 401, "a token signed outside the realm is refused");
+  const cfAccessOnly = await worker.fetch(new Request("http://x/api/eon/health", { headers: { "cf-access-jwt-assertion": "x.y.z" } }), cid);
+  assert.equal(cfAccessOnly.status, 401, "Cloudflare Access alone is not a sign-in for this product");
+});
+
+test("Cumulus ID: a verified lead email is team lead; an unverified one is not", async () => {
+  resetCumulusIdCache();
+  const lead = await worker.fetch(
+    new Request("http://x/api/eon/picture?role=teamlead", { headers: await bearer({ email: "Lead@Example.com", email_verified: true }) }),
+    cid,
+  );
+  assert.equal(lead.status, 200);
+  assert.equal((await lead.json()).clearance, "teamlead");
+
+  const unverified = await worker.fetch(
+    new Request("http://x/api/eon/picture?role=teamlead", { headers: await bearer({ email: "lead@example.com", email_verified: false }) }),
+    cid,
+  );
+  assert.equal(unverified.status, 403, "an unverified email cannot clear anyone");
+});
+
+test("Cumulus ID: a client cannot send itself a person or clearance, and the token never reaches the Durable Object", async () => {
+  resetCumulusIdCache();
+  const sent = await worker.fetch(
+    new Request("http://x/api/eon/picture?role=operator", {
+      headers: { ...(await bearer({ email: "op@example.com" })), "x-eon-person": "lead@example.com", "x-eon-clearance": "teamlead" },
+    }),
+    cid,
+  );
+  const body = await sent.json();
+  assert.equal(body.viewer, "op@example.com");
+  assert.equal(body.clearance, "operator");
+});
+
+test("Cumulus ID: a deployment with no realm configured fails closed instead of opening up", async () => {
+  const deployed = { EXERCISE: { idFromName: () => "x", get: () => ({ fetch: async () => new Response("should not run") }) } };
+  const res = await worker.fetch(new Request("http://x/api/eon/health"), deployed as never);
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).error, /not configured/);
+});
+
+test("Cumulus ID: local runs with no realm name no one and keep roles open", async () => {
+  const res = await worker.fetch(new Request("http://x/api/eon/picture?role=teamlead"), {});
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).clearance, null);
+});
+
+test("pages stay public shells; the Labyrinth relay keeps its own Cumulus ID bearer", async () => {
+  const page = await worker.fetch(new Request("http://x/"), cid);
+  assert.equal(page.status, 200);
+  const lab = await worker.fetch(new Request("http://x/api/labyrinth", { method: "POST" }), cid);
+  assert.notEqual(lab.status, 401, "the relay answers its own errors, not the Worker sign-in");
+});

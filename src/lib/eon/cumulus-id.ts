@@ -2,8 +2,7 @@
  * Cumulus ID sign-in for the E(O)N™ MIL backend. Cumulus ID is the only
  * sign-in for this product: the Worker requires a Cumulus ID access token on
  * every API request and verifies it itself (ES256 against the realm's published
- * keys, issuer, audience and expiry). No other identity provider and no
- * Amazon Cognito is used.
+ * keys, issuer, audience and expiry). No other identity provider is used.
  *
  * The realm is Keycloak at id.cumuluscloud.app. Its discovery document
  * advertises ES256 for ID tokens; access tokens are checked the same way here.

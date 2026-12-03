@@ -6,6 +6,7 @@ import { CONSOLE_HTML } from "./console.ts";
 import { WRIST_HTML } from "./wrist.ts";
 import { type DurableStorageLike, DurableStore, Exercise, MemoryStore, type Scheduler } from "./lib/eon/exercise.ts";
 import { type AccessConfig, type CertFetcher, verifyAccessJwt } from "./lib/eon/access.ts";
+import { type CumulusIdConfig, cumulusIdConfigOf, type JwksFetcher, verifyCumulusIdToken } from "./lib/eon/cumulus-id.ts";
 import { CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
 import { EXERCISE } from "./lib/eon/scenario.ts";
 import { EonDb, type Fetcher, supabaseConfig, TeamLeadCache } from "./lib/eon/supabase.ts";
@@ -38,8 +39,17 @@ interface Env {
   SUPABASE_URL?: string;
   /** Service-role key, a Worker secret (wrangler secret put). Never sent to the browser. */
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  /**
+   * Cumulus ID realm issuer, e.g. https://id.cumuluscloud.app/realms/cumulus.
+   * Sign-in for this product. Required on Cloudflare; the Worker refuses to serve data without it.
+   */
+  CUMULUS_ID_ISSUER?: string;
+  /** Audience (client id) of this product in the Cumulus ID realm. Not a secret. */
+  CUMULUS_ID_AUDIENCE?: string;
   /** Tests only: where to get Access signing keys. */
   ACCESS_CERTS?: CertFetcher;
+  /** Tests only: where to get Cumulus ID realm keys. */
+  CUMULUS_ID_KEYS?: JwksFetcher;
   /** Tests only: how to reach Supabase. */
   SUPABASE_FETCH?: Fetcher;
   /**
@@ -76,20 +86,49 @@ async function clearanceOf(person: string | null, env: Env): Promise<"teamlead" 
   return "operator";
 }
 
+type Who = { ok: true; person: string | null } | { ok: false; status: number; error: string };
+
 /**
- * Who is making this request. With Access configured, the Access JWT must
- * verify or the request is refused; without it (local runs) no one is named.
+ * Who is making this request.
+ *
+ * - "cid" (the E(O)N™ API): Cumulus ID is the only sign-in. On Cloudflare a
+ *   valid Cumulus ID access token is required, and without a configured realm
+ *   the Worker refuses to serve (fail closed). Locally, no one is named.
+ * - "access" (the Labyrinth relay only, which keeps its existing Access check):
+ *   the Cloudflare Access JWT must verify when Access is configured.
+ *
+ * A person is named by a verified email, or by `cid:<subject>` when the realm
+ * has not verified the email. Only a verified email can match TEAM_LEADS.
  */
-async function identify(request: Request, env: Env): Promise<{ ok: true; person: string | null } | { ok: false; error: string }> {
+async function identify(request: Request, env: Env, scope: "cid" | "access"): Promise<Who> {
+  if (scope === "cid") {
+    const cid = cumulusIdConfigOf(env);
+    if (cid) return identifyCumulusId(request, cid, env.CUMULUS_ID_KEYS);
+    // Cloudflare deployments have the Durable Object binding; they must not fall back to open or Access-only sign-in.
+    if (env.EXERCISE) return { ok: false, status: 503, error: "Cumulus ID sign-in is not configured for this deployment." };
+    return { ok: true, person: null };
+  }
   const cfg = accessConfig(env);
   if (!cfg) return { ok: true, person: null };
   const token = request.headers.get("cf-access-jwt-assertion");
-  if (!token) return { ok: false, error: "Sign in through Cloudflare Access." };
+  if (!token) return { ok: false, status: 403, error: "Sign in through Cloudflare Access." };
   try {
     const r = await verifyAccessJwt(token, cfg, env.ACCESS_CERTS);
-    return r.ok ? { ok: true, person: r.email } : r;
+    return r.ok ? { ok: true, person: r.email } : { ok: false, status: 403, error: r.error };
   } catch {
-    return { ok: false, error: "Could not check the Access sign-in. Try again." };
+    return { ok: false, status: 403, error: "Could not check the Access sign-in. Try again." };
+  }
+}
+
+async function identifyCumulusId(request: Request, cfg: CumulusIdConfig, keys?: JwksFetcher): Promise<Who> {
+  const m = /^Bearer ([A-Za-z0-9._-]{1,8192})$/.exec(request.headers.get("authorization") ?? "");
+  if (!m) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
+  try {
+    const r = await verifyCumulusIdToken(m[1], cfg, keys);
+    if (!r.ok) return { ok: false, status: 401, error: r.error };
+    return { ok: true, person: r.emailVerified && r.email ? r.email : `cid:${r.subject}` };
+  } catch {
+    return { ok: false, status: 503, error: "Could not check the Cumulus ID sign-in. Try again." };
   }
 }
 
@@ -166,19 +205,28 @@ function localExercise(geoFlag: string | undefined): Exercise {
 export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
     const url = new URL(request.url);
-    const who = await identify(request, env);
-    if (!who.ok) return Response.json({ ok: false, error: who.error }, { status: 403, headers: { "cache-control": "no-store" } });
+    // The page shells hold no exercise data. Every data route below needs a sign-in.
+    const page = request.method === "GET" ? PAGES[url.pathname] : undefined;
+    if (page) return new Response(page, { headers: PAGE_HEADERS });
+    if (url.pathname === "/api/labyrinth") {
+      // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
+      const access = await identify(request, env, "access");
+      if (!access.ok) return denied(access);
+      return proxyLabyrinthRequest(request, env.LBRNTH_ENDPOINT, "eon");
+    }
+    const who = await identify(request, env, "cid");
+    if (!who.ok) return denied(who);
     if (url.pathname.startsWith("/api/assurance/")) return handleAssuranceRequest(request);
-    if (url.pathname === "/api/labyrinth") return proxyLabyrinthRequest(request, env.LBRNTH_ENDPOINT, "eon");
     const splat = splatOf(url);
     if (splat !== null) {
       // Only the Worker names the person; never pass on a copy the client sent.
       const headers = new Headers(request.headers);
       headers.delete(PERSON_HEADER);
       headers.delete(CLEARANCE_HEADER);
+      headers.delete("authorization");
       if (who.person) headers.set(PERSON_HEADER, who.person);
-      // With Access on, the role a person may take comes from TEAM_LEADS, not from the request.
-      if (accessConfig(env)) headers.set(CLEARANCE_HEADER, await clearanceOf(who.person, env));
+      // The role a person may take comes from TEAM_LEADS (and the roster), never from the request.
+      if (who.person) headers.set(CLEARANCE_HEADER, await clearanceOf(who.person, env));
       const inner = new Request(request, { headers });
       if (env.EXERCISE) return env.EXERCISE.get(env.EXERCISE.idFromName(EXERCISE)).fetch(inner);
       if (!local) {
@@ -188,8 +236,10 @@ export default {
       }
       return handleEonRequest(inner, splat, local);
     }
-    const page = request.method === "GET" ? PAGES[url.pathname] : undefined;
-    if (page) return new Response(page, { headers: PAGE_HEADERS });
     return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   },
 };
+
+function denied(w: { ok: false; status: number; error: string }): Response {
+  return Response.json({ ok: false, error: w.error }, { status: w.status, headers: { "cache-control": "no-store" } });
+}

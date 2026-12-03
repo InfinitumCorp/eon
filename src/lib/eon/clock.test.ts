@@ -4,6 +4,7 @@ import worker, { EonExercise } from "../../worker.ts";
 import { Exercise, MemoryStore, type Scheduler } from "./exercise.ts";
 import { handleEonRequest } from "./http.ts";
 import { CLOCK_LIMIT_TICKS, TICK_SECONDS } from "./scenario.ts";
+import { cidEnv, cidToken, testRealm } from "./cid-test-realm.ts";
 
 /** Records what the exercise asked to schedule; nothing fires on its own. */
 function fakeScheduler() {
@@ -125,15 +126,17 @@ test("HTTP: POST /clock validates its body; the Durable Object's alarm drives th
     },
   };
   const object = new EonExercise({ storage });
-  const env = { EXERCISE: { idFromName: (n: string) => n, get: () => ({ fetch: (r: Request) => object.fetch(r) }) } };
+  const realm = await testRealm("clock-1");
+  const env = { ...cidEnv(realm, { TEAM_LEADS: "teamlead@example.com" }), EXERCISE: { idFromName: (n: string) => n, get: () => ({ fetch: (r: Request) => object.fetch(r) }) } };
+  const lead = { authorization: `Bearer ${await cidToken({ email: "teamlead@example.com" }, realm)}` };
   const start = await worker.fetch(
-    new Request("http://x/api/eon/clock", { method: "POST", body: JSON.stringify({ role: "teamlead", on: true }) }),
+    new Request("http://x/api/eon/clock", { method: "POST", headers: lead, body: JSON.stringify({ role: "teamlead", on: true }) }),
     env,
   );
   assert.equal(start.status, 200);
   assert.ok(alarm && alarm > Date.now(), "an alarm is booked");
   await object.alarm();
   await object.alarm();
-  const health = await (await worker.fetch(new Request("http://x/health"), env)).json();
+  const health = await (await worker.fetch(new Request("http://x/health", { headers: lead }), env)).json();
   assert.equal(health.tick, 2);
 });

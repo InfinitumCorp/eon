@@ -3,7 +3,7 @@ import { test } from "node:test";
 import worker, { EonExercise, resetTeamLeadCache } from "../../worker.ts";
 import { Exercise, MemoryStore, type Scheduler } from "./exercise.ts";
 import { CLOCK_LIMIT_TICKS } from "./scenario.ts";
-import { resetAccessCache } from "./access.ts";
+import { cidEnv, cidToken, testRealm } from "./cid-test-realm.ts";
 import { EonDb, type RunRecord, supabaseConfig, TeamLeadCache } from "./supabase.ts";
 
 const URL_OK = "https://ivqiskeziohbbtkcvlun.supabase.co";
@@ -131,23 +131,18 @@ test("the clock's limit archives the run with no person named", async () => {
 
 test("Worker: the Supabase roster clears a team lead TEAM_LEADS does not name", async () => {
   resetTeamLeadCache();
-  resetAccessCache();
   const { calls, fetcher } = fakeSupabase(["second.lead@example.com"]);
-  // Clearance only applies with Access on, so sign real test tokens against a stub key set.
-  const { generateKeyPair, signJwt } = await accessKit();
-  const keys = await generateKeyPair();
+  // Clearance applies once a Cumulus ID realm is configured, so sign real test tokens against a stub realm.
+  const realm = await testRealm("roster-1");
   const env = {
-    ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com",
-    ACCESS_AUD: "aud-1",
-    TEAM_LEADS: "first.lead@example.com",
+    ...cidEnv(realm, { TEAM_LEADS: "first.lead@example.com" }),
     SUPABASE_URL: URL_OK,
     SUPABASE_SERVICE_ROLE_KEY: KEY,
     SUPABASE_FETCH: fetcher,
-    ACCESS_CERTS: keys.certs,
   };
   const ask = async (email: string) => {
-    const token = await signJwt(keys, { email, aud: ["aud-1"], iss: "https://team.cloudflareaccess.com" });
-    const res = await worker.fetch(new Request("http://x/api/eon/picture?role=operator", { headers: { "cf-access-jwt-assertion": token } }), env);
+    const token = await cidToken({ email }, realm);
+    const res = await worker.fetch(new Request("http://x/api/eon/picture?role=operator", { headers: { authorization: `Bearer ${token}` } }), env);
     return ((await res.json()) as { clearance: string }).clearance;
   };
   assert.equal(await ask("first.lead@example.com"), "teamlead", "TEAM_LEADS still works, without a Supabase call");
@@ -184,26 +179,3 @@ test("Durable Object: with Supabase configured, reset posts the run to eon.exerc
   assert.equal((calls[0].body as RunRecord).reason, "reset");
   assert.equal((calls[0].body as RunRecord).ticks, 1);
 });
-
-/** Minimal RS256 Access token kit, matching what access.ts verifies. */
-async function accessKit() {
-  const b64url = (bytes: ArrayBuffer | Uint8Array) =>
-    Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url");
-  async function generateKeyPair() {
-    const pair = (await crypto.subtle.generateKey(
-      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
-      true,
-      ["sign", "verify"],
-    )) as CryptoKeyPair;
-    const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
-    return { pair, certs: async () => ({ keys: [jwk] }) };
-  }
-  async function signJwt(keys: { pair: CryptoKeyPair }, claims: Record<string, unknown>) {
-    const now = Math.floor(Date.now() / 1000);
-    const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", kid: "k1", typ: "JWT" })));
-    const payload = b64url(new TextEncoder().encode(JSON.stringify({ iat: now, nbf: now - 5, exp: now + 300, ...claims })));
-    const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.pair.privateKey, new TextEncoder().encode(`${header}.${payload}`));
-    return `${header}.${payload}.${b64url(sig)}`;
-  }
-  return { generateKeyPair, signJwt };
-}
