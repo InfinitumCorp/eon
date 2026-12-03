@@ -315,6 +315,8 @@ function fakeStorage() {
     async deleteAll() {
       map.clear();
     },
+    async setAlarm(_ms: number) {},
+    async deleteAlarm() {},
   };
 }
 

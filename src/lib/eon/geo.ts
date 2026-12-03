@@ -110,8 +110,8 @@ function decode(value: number | Uint8Array): string {
 const DOMAIN_TYPES: DomainMatch[] = ["plain", "regex", "domain", "full"];
 
 function parseCidr(buf: Uint8Array): Cidr | null {
-  let ip: Uint8Array | null = null;
-  let prefix: number | null = null;
+  let ip = null as Uint8Array | null;
+  let prefix = null as number | null;
   readMessage(buf, (field, wire, value) => {
     if (field === 1 && wire === 2) ip = Uint8Array.from(asBytes(value));
     else if (field === 2 && wire === 0 && typeof value === "number") prefix = value;

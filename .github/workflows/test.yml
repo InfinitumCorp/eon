@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -17,4 +21,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint (MIL rules and secret scan)
+        run: npm run lint
+      - name: Build (Worker bundle, dry run)
+        run: npm run build
+      - name: Test
+        run: npm test
