@@ -12,7 +12,7 @@ It models no signal, no jamming, no weapon and no real location.
 
 REPO = "https://github.com/InfinitumCorp/eon"
 
-HEAD = "efe2581"
+HEAD = "6549490"
 
 EXERCISE = "QUIETFIELD"
 
@@ -162,6 +162,14 @@ COMMITS = [
     {
         "sha": "efe2581",
         "did": "Worker: bare /health removed; non-API paths answer 404 before any limit or token check.",
+    },
+    {
+        "sha": "63746f1",
+        "did": "Archive: run_key idempotency and bounded retry for run writes (migration 20261203120000, not yet applied).",
+    },
+    {
+        "sha": "6549490",
+        "did": "Checks: run_key in the schema check; release notes and test count (193).",
     },
 ]
 

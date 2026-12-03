@@ -12,7 +12,7 @@
 
 export const REPO = "https://github.com/InfinitumCorp/eon";
 /** Last commit that changed the service this record describes. */
-export const HEAD = "efe2581";
+export const HEAD = "6549490";
 export const EXERCISE = "QUIETFIELD";
 export const PRODUCT = "E(O)N™ MIL";
 export const PARENT = "ODIN°™";
@@ -78,6 +78,8 @@ export const COMMITS = [
   { sha: "39a6ca7", did: "Exercise: a failed clock tick still books the next tick." },
   { sha: "beaff76", did: "Rate limiter evicts the least recently used key, not an active one." },
   { sha: "efe2581", did: "Worker: bare /health removed; non-API paths answer 404 before any limit or token check." },
+  { sha: "63746f1", did: "Archive: run_key idempotency and bounded retry for run writes (migration 20261203120000, not yet applied)." },
+  { sha: "6549490", did: "Checks: run_key in the schema check; release notes and test count (193)." },
 ];
 
 export const FILES = {
