@@ -28,11 +28,21 @@ test("HTTP enforces method, content type and streamed size", async () => {
   const large = new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: "x".repeat(1048577) });
   assert.equal((await handleAssuranceRequest(large)).status, 413);
 });
-test("assurance routes inherit the existing Access gate", async () => {
-  for (const path of ["/assurance", "/api/assurance/catalog", "/api/assurance/normalize"]) {
-    const r = await worker.fetch(new Request("https://eon.test" + path), { ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" });
-    assert.equal(r.status, 403);
+/** A Cloudflare deployment has the Durable Object binding; local runs do not. */
+const cloudflare = { EXERCISE: { idFromName: () => null, get: () => ({ fetch: async () => new Response("unused") }) } };
+const realm = { CUMULUS_ID_ISSUER: "https://id.cumuluscloud.app/realms/cumulus", CUMULUS_ID_AUDIENCE: "eon-test-client" };
+
+test("the Assurance API is behind Cumulus ID: a Cloudflare deployment with no realm refuses, and a request with no token is a 401", async () => {
+  for (const path of ["/api/assurance/catalog", "/api/assurance/normalize"]) {
+    const unconfigured = await worker.fetch(new Request("https://eon.test" + path, { method: "POST", headers: { "content-type": "application/json" }, body: "[]" }), cloudflare);
+    assert.equal(unconfigured.status, 503, `${path} fails closed without a realm`);
+    const anonymous = await worker.fetch(new Request("https://eon.test" + path, { method: "POST", headers: { "content-type": "application/json" }, body: "[]" }), { ...cloudflare, ...realm });
+    assert.equal(anonymous.status, 401, `${path} needs a Cumulus ID token`);
   }
+});
+
+test("the Assurance page shell stays public even on a Cloudflare deployment with no sign-in configured", async () => {
+  assert.equal((await worker.fetch(new Request("https://eon.test/assurance"), cloudflare)).status, 200);
 });
 test("worker routes serve page/catalog and normalize reports without persistence", async () => {
   assert.equal((await worker.fetch(new Request("https://eon.test/assurance"))).status, 200);

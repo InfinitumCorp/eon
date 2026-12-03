@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Exercise, MemoryStore } from "./exercise.ts";
-import { CLEARANCE_HEADER, MAX_BODY_BYTES, PERSON_HEADER, handleEonRequest, readCappedText } from "./http.ts";
+import { readCappedText } from "./body.ts";
+import { CLEARANCE_HEADER, MAX_BODY_BYTES, PERSON_HEADER, handleEonRequest } from "./http.ts";
 
 /** Calls the HTTP contract directly, against a fresh in-memory exercise. */
 function call(method: string, path: string, opts: { body?: unknown; query?: string; headers?: Record<string, string> } = {}) {
@@ -168,8 +169,8 @@ test("readCappedText: a chunked body with no declared length is cut off at the l
 test("readCappedText: a body exactly at the limit is read whole, and an empty body is an empty string", async () => {
   const exact = "a".repeat(64);
   assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: exact }), 64), exact);
-  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "" })), "");
-  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "é".repeat(3) })), "é".repeat(3), "multi-byte text decodes intact");
+  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "" }), MAX_BODY_BYTES), "");
+  assert.equal(await readCappedText(new Request("http://x/", { method: "POST", body: "é".repeat(3) }), MAX_BODY_BYTES), "é".repeat(3), "multi-byte text decodes intact");
 });
 
 test("POST: the 8 KB limit is inclusive: a body of exactly MAX_BODY_BYTES is parsed, one byte more is a 413", async () => {
