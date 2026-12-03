@@ -12,7 +12,7 @@ modelling or generation. No merge and no deploy has been made; William approves 
 | `npm run typecheck` | `tsc` over `src/`, `scripts/`, `handoff/`, `integrations/` (strict) |
 | `npm run lint` | Secret scan of tracked files, no `.env` or key files tracked, MIL rule (no analytics, ads, tag managers or other identity providers), no tabs or trailing spaces in TypeScript, no secret-like names in `wrangler.toml` |
 | `npm run build` | Typecheck, then a Worker bundle with `wrangler deploy --dry-run` (nothing uploaded) |
-| `npm test` | 118 tests: exercise, HTTP contract (route-level 400/403/404/409), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth, handoff record |
+| `npm test` | 140 tests: exercise, HTTP contract (route-level 400/403/404/409, body limits), ledger, Cumulus ID sign-in, Access verifier, clock, geo, Supabase, Labyrinth relay, Assurance API and OpenClaw plugin, handoff record |
 
 CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and test. Superseded runs are cancelled. The runner stays `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (free for public repos).
 
@@ -55,8 +55,21 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Forced key refetch is rate-limited (`src/lib/eon/cumulus-id.ts`).** A token naming an unknown key id refetches the realm keys at most once in 30 seconds, so made-up kids cannot make the Worker call Keycloak on every request. Test in `cumulus-id.test.ts`.
 - **Health reflects the ledger.** `GET /api/eon/health` answers 503 when the signed ledger fails verification (still 200 when it verifies). Test in `http.test.ts`.
 
+## Done in the live MIL build session (3 Dec 2026, after 05:30 MSK)
+
+- **Body cap is shared (`src/lib/eon/body.ts`).** `readCappedText(request, limit)` now serves the E(O)N™ MIL POST routes (8 KB), the Labyrinth relay (2 MiB) and the Assurance normalizer (1 MiB). Each had its own reader before. A chunked body with no declared length is cut off at the limit.
+- **Labyrinth relay: bad JSON is a 400.** A malformed, empty, or non-object body used to answer 502 "service unavailable", because the parse error fell into the upstream catch. It now answers 400; a body over 2 MiB answers 413; an upstream failure still answers 502. Tests in `src/labyrinth/labyrinth.test.ts`.
+- **Assurance tests run.** `src/assurance/assurance.test.ts` (and so the OpenClaw™ plugin test) was not in `npm test`, and its Access-gate test was stale. The test now checks the Cumulus ID gate: a Cloudflare deployment with no realm answers 503, a request with no token answers 401, and the `/assurance` page shell stays public.
+- **Unexpected errors do not leak.** An error that is not a 400 or 403 now answers a fixed `The exercise backend failed.` (500). The detail goes to the Worker log only.
+- **Body-limit tests.** Chunked cut-off, the inclusive 8 KB boundary, multi-byte text, and empty bodies.
+
+## Open for William (queued in `_WILLIAM-6H-QUEUE.md`)
+
+- **Deploy workflow.** `.github/workflows/auto-deploy.yml` deploys `main` to Cloudflare production every 30 minutes when CI is green. It runs without a sign-off for each deploy, so it is left unchanged until William says what to keep.
+- **Team-lead grants.** `eon.team_lead_grants` and `EonDb.recordGrant`/`recordRevoke` exist, but no route calls them. Waiting on the decision about how leads are added.
+
 ## Next
 
-- Route-level tests for every documented error status (400/403/409/404) in `http.ts`.
+- Route-level tests for every documented error status (400/403/409/404) in `http.ts`: done for the current routes.
 - Supabase: wire `recordGrant` / `recordRevoke` into a team-lead add/revoke route once William decides how grants are made.
 - Geo routing: keep it off; no change this session.
