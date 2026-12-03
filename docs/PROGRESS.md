@@ -50,6 +50,8 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 
 - **Catalog cannot drift from the documented list.** `src/assurance/registry.ts` is tested against `docs/assurance-repositories.json` (both must match exactly), and every entry pins a 40-character SHA and an https URL. Test in `registry.test.ts`.
 
+- **Handoff record matches the code.** `handoff/eon_work.ts` still described Cloudflare Access as the sign-in and the calibration as 96%. It now says Cumulus ID and 97.3%, names the current HEAD (`3d3f8b0`), and lists the commits since. `npm run handoff` regenerated the JavaScript and Python copies.
+
 ## Open items (need a person)
 
 - **`CUMULUS_ID_AUDIENCE` is not set.** It is this product's client id in the Cumulus ID realm and is not in the repo. Until it is set, the deployed Worker answers 503. Set it as a `wrangler.toml` var (not a secret) once issued.

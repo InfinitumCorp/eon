@@ -12,7 +12,7 @@ It models no signal, no jamming, no weapon and no real location.
 
 REPO = "https://github.com/InfinitumCorp/eon"
 
-HEAD = "32a8421"
+HEAD = "3d3f8b0"
 
 EXERCISE = "QUIETFIELD"
 
@@ -40,9 +40,9 @@ RULES = {
     "noDataSale": True,
     "privateLedger": True,
     "engagements": "An operator may request. Only the team lead orders. Rules-of-engagement refusals are recorded. Outcomes are exercise results, not modelled effects.",
-    "identity": "Cloudflare Access signs every request. The Worker verifies the token and records the signed-in email on each decision.",
+    "identity": "Cumulus ID is the only sign-in. Every API request needs a Cumulus ID access token; the Worker verifies it (ES256, realm keys, issuer, audience, expiry, typ Bearer) and records the verified email on each decision. No Cloudflare Access on this API.",
     "deviceIntegrity": "Checks run on each wearer's device; only pass or fail per check and one health score leave it. In this exercise the signals are scripted. A browser cannot inspect a real phone.",
-    "host": "Cloudflare Workers, project eon, one Durable Object. Deployed behind Cloudflare Access.",
+    "host": "Cloudflare Workers, project eon, one Durable Object. Sign-in is Cumulus ID; the pages are public shells with no exercise data.",
     "backend": "Live state in the Durable Object. The shared Infinitum Corp Supabase project (eon schema) holds only the team-lead roster and a record of finished runs; no picture data.",
 }
 
@@ -91,10 +91,26 @@ COMMITS = [
         "sha": "0be9a36",
         "did": "BUILD_RULES: Conductor renamed :\\ARCHITECT\\™.",
     },
+    {
+        "sha": "0ef1cc2",
+        "did": "405 with an Allow header for a known path and the wrong method (E(O)N and Assurance).",
+    },
+    {
+        "sha": "860a70b",
+        "did": "Labyrinth relay forwards only the nine commands the client sends.",
+    },
+    {
+        "sha": "7ae5116",
+        "did": "Concurrent roster and Cumulus ID key fetches share one outbound call.",
+    },
+    {
+        "sha": "3d3f8b0",
+        "did": "Catalog pinned to its documented list; lint fails on a test file npm test does not run.",
+    },
 ]
 
 FILES = {
-    "src/worker.ts": "Cloudflare Worker entry. Verifies Access, sets the person and clearance, routes to the Durable Object.",
+    "src/worker.ts": "Cloudflare Worker entry. Verifies the Cumulus ID token, sets the person and clearance, routes to the Durable Object.",
     "src/console.ts": "White console page.",
     "src/wrist.ts": "Per-wearer wrist display page.",
     "src/lib/eon/scenario.ts": "Units, synthetic emitters, link paths and the scripted events.",
@@ -311,7 +327,7 @@ WORK = [
     {
         "name": "Cooperative geolocation",
         "done": True,
-        "detail": "Range-weighted least squares with a 95% error radius, calibrated at 96% over 100 seeds.",
+        "detail": "Range-weighted least squares with a 95% error radius, calibrated at 97.3% over 100 seeds (5,100 fixes).",
     },
     {
         "name": "Link protection",
@@ -366,7 +382,7 @@ WORK = [
     {
         "name": "Identity and roles",
         "done": True,
-        "detail": "Access JWT verified in the Worker. Signed-in email on every decision. Team lead locked to TEAM_LEADS.",
+        "detail": "Cumulus ID access token verified in the Worker. Verified email on every decision. Team lead locked to TEAM_LEADS or the roster by verified email.",
     },
     {
         "name": "Console and wrist display",
@@ -376,7 +392,7 @@ WORK = [
     {
         "name": "Deployed",
         "done": True,
-        "detail": "Cloudflare Workers at eon.infinitumcorp.workers.dev behind Cloudflare Access.",
+        "detail": "Cloudflare Workers at eon.infinitumcorp.workers.dev from an earlier build. The Cumulus ID sign-in on feat/eon-mil-backend-12h is not deployed; deploy waits for William.",
     },
     {
         "name": "CI",
