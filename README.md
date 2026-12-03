@@ -50,9 +50,11 @@ Product page: https://infinitum-corporation.vercel.app/products/eon
 
 ## Roles
 
-Roles are locked to sign-ins. With Cloudflare Access on, only the emails in `TEAM_LEADS` (`wrangler.toml`, comma-separated, case-insensitive) are cleared as team lead; everyone else who signs in is an operator. The Worker passes the clearance to the exercise in an `x-eon-clearance` header it always strips from client requests, and the API refuses any team-lead request (picture, ledger, report, EMCON, orders, reset) from someone not cleared, with a 403. The console hides the Team lead toggle for operators. With Access on and `TEAM_LEADS` empty, no one is team lead. Local runs have no Access, so any role goes.
+Roles are locked to sign-ins. Only the emails in `TEAM_LEADS` (`wrangler.toml`, comma-separated, case-insensitive), or active rows in `eon.team_leads`, are cleared as team lead, and only when the realm has verified the email. Everyone else who signs in is an operator. The Worker passes the clearance to the exercise in an `x-eon-clearance` header it always strips from client requests, and the API refuses any team-lead request (picture, ledger, report, EMCON, orders, reset) from someone not cleared, with a 403. The console hides the Team lead toggle for operators. With `TEAM_LEADS` empty, no one is team lead. Local runs have no realm, so any role goes.
 
-Who acts comes from Cloudflare Access: the Worker verifies the Access token (RS256 signature against the team's published keys, issuer, audience, expiry) on every request and refuses the request if it does not check out. The verified email is kept with each action in the log and written as `by` on every ledger entry a person caused, and engagements record who requested and who ordered or rejected them. The Worker strips any `x-eon-person` header a client sends, so no one can name themselves. Local runs have no Access and name no one.
+**Sign-in is Cumulus ID only.** Every `/api/eon/*` and `/api/assurance/*` request needs `Authorization: Bearer <Cumulus ID access token>`. The Worker verifies it itself (`src/lib/eon/cumulus-id.ts`): ES256 against the realm's published keys (`CUMULUS_ID_ISSUER`/protocol/openid-connect/certs), with the issuer, the audience (`CUMULUS_ID_AUDIENCE`), expiry and not-before checked and any other algorithm refused. No request without a valid token is served (401). A deployment on Cloudflare with no realm configured refuses to serve data at all (503); Cloudflare Access alone is no longer a sign-in for this product. The pages (`/`, `/wrist`, `/assurance`) are shells with no exercise data and stay public. The Labyrinth relay (`/api/labyrinth`) keeps its own Cumulus ID repository bearer.
+
+The verified email is kept with each action in the log and written as `by` on every ledger entry a person caused, and engagements record who requested and who ordered or rejected them. A person without a verified email is named `cid:<subject>` and is an operator. The Worker strips any `x-eon-person` header a client sends, and the `Authorization` header never reaches the Durable Object, so no one can name themselves. Local runs name no one.
 
 - **Operator**: sweep, acknowledge alerts, set scan mode, swap batteries, request engagements. Sees the ledger status, not its entries.
 - **Team lead**: everything above, plus EMCON, ordering or rejecting engagements, quarantining a device, the ledger and the after-action report.
@@ -158,8 +160,9 @@ State lives in one Durable Object (`EonExercise`), so every viewer sees the same
 
 - Project name: `eon`
 - Production URL: https://eon.infinitumcorp.workers.dev (account subdomain `infinitumcorp`)
-- Access: Cloudflare Access protects every Worker on the account (production and previews) with the "Cloudflare account" policy, so only members of the Cloudflare account can sign in. Add people under Manage Account → Members, or change the policy in Zero Trust.
-- Identity: `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.toml` turn on Access token checks (`src/lib/eon/access.ts`). `TEAM_LEADS` lists who may act as team lead; edit it and redeploy to change who leads. If the Access application is recreated, update `ACCESS_AUD` to its new audience tag.
+- Sign-in: Cumulus ID (`CUMULUS_ID_ISSUER` = `https://id.cumuluscloud.app/realms/cumulus`). Set `CUMULUS_ID_AUDIENCE` to this product's client id in that realm (`wrangler.toml` var; it is not a secret). Until it is set, the deployed Worker refuses requests with 503. This is deliberate: the deploy must not fall back to an open or Access-only sign-in.
+- Legacy: `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` still turn on Cloudflare Access token checks, but only for the Labyrinth relay. They are not a sign-in for the exercise API. Retire them once the Labyrinth route is on Cumulus ID too.
+- `TEAM_LEADS` lists who may act as team lead; edit it and redeploy to change who leads.
 - Config: `wrangler.toml`
 - Worker entry: `src/worker.ts`
 - Durable Object: `EonExercise` (binding `EXERCISE`, SQLite-backed, migration `v1`)

@@ -101,6 +101,7 @@ function parseAction(path: string, body: Record<string, unknown>): ClientAction 
  * HTTP contract for the E(O)N™ MIL exercise backend.
  * GET  /api/eon/health
  * GET  /api/eon/picture?role=operator|teamlead
+ * GET  /api/eon/me                           who the Worker verified, and the clearance it gave
  * GET  /api/eon/feed/odin                     read-only feed of emitter fixes for ODIN°™
  * GET  /api/eon/wrist?unit=eon-1                  one wearer's wrist display
  * GET  /api/eon/ledger?role=teamlead
@@ -145,6 +146,10 @@ export async function handleEonRequest(request: Request, splat: string, exercise
       if (path === "picture") {
         const r = cleared(role(url.searchParams.get("role")));
         return json({ ...(await exercise.read((eon) => eon.picture(r))), viewer: person, clearance });
+      }
+      if (path === "me") {
+        // Who the Worker verified and what clearance it gave them. Null in local runs, where no one is named.
+        return json({ ok: true, viewer: person, clearance, teamLead: clearance !== "operator" });
       }
       if (path === "feed/odin") {
         return json(await exercise.read((eon) => eon.odinFeed()));

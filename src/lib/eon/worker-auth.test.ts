@@ -85,3 +85,13 @@ test("pages stay public shells; the Labyrinth relay keeps its own Cumulus ID bea
   const lab = await worker.fetch(new Request("http://x/api/labyrinth", { method: "POST" }), cid);
   assert.notEqual(lab.status, 401, "the relay answers its own errors, not the Worker sign-in");
 });
+
+test("GET /api/eon/me reports the verified person and clearance", async () => {
+  resetCumulusIdCache();
+  const lead = await worker.fetch(new Request("http://x/api/eon/me", { headers: await bearer({ email: "lead@example.com" }) }), cid);
+  assert.deepEqual(await lead.json(), { ok: true, viewer: "lead@example.com", clearance: "teamlead", teamLead: true });
+  const op = await worker.fetch(new Request("http://x/api/eon/me", { headers: await bearer({ email: "op@example.com" }) }), cid);
+  assert.equal((await op.json()).teamLead, false);
+  const local = await (await worker.fetch(new Request("http://x/api/eon/me"), {})).json();
+  assert.equal(local.viewer, null);
+});
