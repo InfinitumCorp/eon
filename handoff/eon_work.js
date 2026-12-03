@@ -12,7 +12,7 @@
 
 export const REPO = "https://github.com/InfinitumCorp/eon";
 /** Last commit that changed the service this record describes. */
-export const HEAD = "86da520";
+export const HEAD = "efe2581";
 export const EXERCISE = "QUIETFIELD";
 export const PRODUCT = "E(O)N™ MIL";
 export const PARENT = "ODIN°™";
@@ -72,6 +72,12 @@ export const COMMITS = [
   { sha: "40c3c0b", did: "HTTP: HEAD on a GET route answers the GET status with no body." },
   { sha: "5928c3c", did: "Assurance: HEAD on the catalog answers 200 with no body; docs and progress." },
   { sha: "86da520", did: "Worker: rate limits on /api/* and security headers on every answer; ws override clears dev-tool audit." },
+  { sha: "ccf8332", did: "API: CSP and frame-deny on every answer; release notes and ship checklist." },
+  { sha: "58560e3", did: "Handoff: feed sign-in and ledger key wording match the code; limit comment." },
+  { sha: "31e7436", did: "README: /api/eon/me in the HTTP table; 429 and dependency notes." },
+  { sha: "39a6ca7", did: "Exercise: a failed clock tick still books the next tick." },
+  { sha: "beaff76", did: "Rate limiter evicts the least recently used key, not an active one." },
+  { sha: "efe2581", did: "Worker: bare /health removed; non-API paths answer 404 before any limit or token check." },
 ];
 
 export const FILES = {
