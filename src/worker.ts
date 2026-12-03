@@ -210,8 +210,9 @@ export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
     const url = new URL(request.url);
     // The page shells hold no exercise data. Every data route below needs a sign-in.
-    const page = request.method === "GET" ? PAGES[url.pathname] : undefined;
-    if (page) return new Response(page, { headers: PAGE_HEADERS });
+    // HEAD gets the same headers with no body, so a monitor probing a public page is not answered 401.
+    const page = request.method === "GET" || request.method === "HEAD" ? PAGES[url.pathname] : undefined;
+    if (page) return new Response(request.method === "HEAD" ? null : page, { headers: PAGE_HEADERS });
     if (url.pathname === "/api/labyrinth") {
       // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
       const access = await identify(request, env, "access");

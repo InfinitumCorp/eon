@@ -79,6 +79,13 @@ test("Cumulus ID: local runs with no realm name no one and keep roles open", asy
   assert.equal((await res.json()).clearance, null);
 });
 
+test("HEAD on a page shell is the same public answer with no body, not a 401", async () => {
+  const head = await worker.fetch(new Request("http://x/wrist", { method: "HEAD" }), cid);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await head.text(), "");
+});
+
 test("pages stay public shells; the Labyrinth relay keeps its own Cumulus ID bearer", async () => {
   const page = await worker.fetch(new Request("http://x/"), cid);
   assert.equal(page.status, 200);
