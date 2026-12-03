@@ -132,19 +132,19 @@ export async function handleEonRequest(request: Request, splat: string, exercise
   try {
     if (request.method === "GET") {
       if (path === "health" || path === "") {
-        return json(
-          await exercise.read(async (eon) => {
-            const ledger = await eon.verify();
-            return {
-              ok: ledger.ok,
-              product: "E(O)N™ MIL",
-              exercise: EXERCISE,
-              tick: eon.tick,
-              ledger,
-              note: "Simulated exercise. Not for operational use. Counter-drone engagements are recorded decisions; no signal is modelled. Private ledger. No data sale.",
-            };
-          }),
-        );
+        const health = await exercise.read(async (eon) => {
+          const ledger = await eon.verify();
+          return {
+            ok: ledger.ok,
+            product: "E(O)N™ MIL",
+            exercise: EXERCISE,
+            tick: eon.tick,
+            ledger,
+            note: "Simulated exercise. Not for operational use. Counter-drone engagements are recorded decisions; no signal is modelled. Private ledger. No data sale.",
+          };
+        });
+        // A broken ledger is not healthy: monitoring that reads the status code must see it.
+        return json(health, health.ok ? 200 : 503);
       }
       if (path === "picture") {
         const r = cleared(role(url.searchParams.get("role")));

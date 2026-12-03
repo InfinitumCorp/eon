@@ -52,6 +52,9 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 - **Body handling on POST.** A JSON `null`, array, number or string body now answers 400 instead of 500. Bodies over 8 KB (`MAX_BODY_BYTES`, checked on the declared length and on the bytes read) answer 413 before parsing. Malformed JSON reads as empty and answers 400.
 - **Route tests for the rest of the contract.** `health`, `feed/odin`, `me`, `quarantine` and `clock` now have route-level tests (`src/lib/eon/http.test.ts`), including the operator 403 on quarantine.
 
+- **Forced key refetch is rate-limited (`src/lib/eon/cumulus-id.ts`).** A token naming an unknown key id refetches the realm keys at most once in 30 seconds, so made-up kids cannot make the Worker call Keycloak on every request. Test in `cumulus-id.test.ts`.
+- **Health reflects the ledger.** `GET /api/eon/health` answers 503 when the signed ledger fails verification (still 200 when it verifies). Test in `http.test.ts`.
+
 ## Next
 
 - Route-level tests for every documented error status (400/403/409/404) in `http.ts`.

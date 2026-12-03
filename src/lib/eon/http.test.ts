@@ -138,3 +138,14 @@ test("POST: a body over 8 KB is a 413 before it is parsed, whether or not it dec
 test("POST: malformed JSON is read as empty and answers 400", async () => {
   assert.equal((await call("POST", "sweep", { body: "{\"role\":" })).status, 400);
 });
+
+test("GET: health answers 503 when the ledger no longer verifies, so a status-code probe sees it", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  assert.equal((await handleEonRequest(new Request("http://x/api/eon/health"), "health", exercise)).status, 200);
+  await exercise.read((eon) => {
+    (eon.ledger.entries[0] as unknown as Record<string, unknown>).timestamp = "tampered";
+  });
+  const broken = await handleEonRequest(new Request("http://x/api/eon/health"), "health", exercise);
+  assert.equal(broken.status, 503);
+  assert.equal((await broken.json()).ok, false);
+});

@@ -63,7 +63,7 @@ The verified email is kept with each action in the log and written as `by` on ev
 
 | Method | Path | Body or query |
 |---|---|---|
-| GET | `/api/eon/health` | — |
+| GET | `/api/eon/health` | — (answers 503 when the ledger fails verification) |
 | GET | `/api/eon/picture` | `?role=operator\|teamlead` |
 | GET | `/api/eon/wrist` | `?unit=eon-1` (one wearer's wrist view) |
 | GET | `/api/eon/feed/odin` | — (read-only feed for ODIN°™) |
