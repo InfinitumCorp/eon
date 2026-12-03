@@ -57,6 +57,20 @@ test("the map stays bounded: closed windows are dropped, then the oldest key", (
   assert.equal(l.size, 3, "with every window open, the oldest key is dropped, never the map grown");
 });
 
+test("when the map is full, the least recently used key goes, not one that is active again", () => {
+  const c = clock();
+  const l = new FixedWindowLimiter(5, 60_000, c.now, 2);
+  l.take("a"); // window opens at t0
+  c.advance(100);
+  l.take("b"); // b is still inside its window when c arrives
+  c.advance(59_900);
+  l.take("a"); // a's window has closed and reopened: a is now the most recent key
+  c.advance(50);
+  l.take("c"); // the map is full and nothing has expired: b is the least recently used, so b goes
+  assert.equal(l.size, 2);
+  assert.deepEqual(l.take("a"), { ok: true, remaining: 3 }, "a kept its count: it was not evicted and recounted");
+});
+
 test("bad settings are refused at construction", () => {
   assert.throws(() => new FixedWindowLimiter(0, 1_000), RangeError);
   assert.throws(() => new FixedWindowLimiter(1.5, 1_000), RangeError);

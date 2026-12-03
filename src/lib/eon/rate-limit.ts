@@ -33,6 +33,8 @@ export class FixedWindowLimiter {
     let w = this.windows.get(key);
     if (!w || t - w.start >= this.windowMs) {
       if (!w && this.windows.size >= this.maxKeys) this.evict(t);
+      // Re-insert so the map's order is recency: the first key is always the least recently used one.
+      this.windows.delete(key);
       w = { start: t, count: 0 };
       this.windows.set(key, w);
     }
