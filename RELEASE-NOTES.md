@@ -40,7 +40,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Verified
 
-- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (187 tests) pass locally.
+- `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (188 tests) pass locally.
 - A fresh clone of the branch with `npm ci` passes the same four gates (re-run on 6047245).
 - CI on pull request #7 passes every step.
 
