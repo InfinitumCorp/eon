@@ -43,6 +43,24 @@ test("GET: operators are refused the ledger, the report and team-lead views with
   assert.equal((await call("GET", "ledger", { query: "role=operator", headers: LEAD })).status, 403, "the ledger is team lead only even for a lead");
 });
 
+test("GET report: format=md is a Markdown download for the team lead; operators are refused", async () => {
+  const r = await call("GET", "report", { query: "role=teamlead&format=md", headers: LEAD });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type") ?? "", /^text\/markdown/);
+  assert.match(r.headers.get("content-disposition") ?? "", /attachment; filename="eon-after-action-quietfield\.md"/);
+  assert.match(await r.text(), /^# After-action report: QUIETFIELD/);
+  assert.equal((await call("GET", "report", { query: "role=teamlead&format=md", headers: OPERATOR })).status, 403);
+});
+
+test("GET report: an unknown format is a 400 that names the choices; json stays the default", async () => {
+  const bad = await call("GET", "report", { query: "role=teamlead&format=pdf", headers: LEAD });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /json or md/);
+  const dflt = await call("GET", "report", { query: "role=teamlead", headers: LEAD });
+  assert.equal(dflt.status, 200);
+  assert.match(dflt.headers.get("content-type") ?? "", /application\/json/);
+});
+
 test("GET: cleared team leads read the ledger, report and picture", async () => {
   assert.equal((await call("GET", "ledger", { query: "role=teamlead", headers: LEAD })).status, 200);
   assert.equal((await call("GET", "report", { query: "role=teamlead", headers: LEAD })).status, 200);

@@ -1,5 +1,6 @@
 import { readCappedText } from "./body.ts";
 import { type Action, Exercise } from "./exercise.ts";
+import { reportMarkdown } from "./report-markdown.ts";
 import { EXERCISE } from "./scenario.ts";
 import type { Profile, Role } from "./types.ts";
 
@@ -243,7 +244,22 @@ export async function handleEonRequest(request: Request, splat: string, exercise
       }
       if (path === "report") {
         const r = cleared(role(url.searchParams.get("role")));
+        // format=json (default) or format=md, a Markdown document for exercise control to save or print.
+        const format = url.searchParams.get("format") ?? "json";
+        if (format !== "json" && format !== "md") return json({ ok: false, error: "Format must be json or md." }, 400);
         const result = await exercise.read((eon) => eon.report(r));
+        if (format === "md") {
+          const report = result.data;
+          if (!result.ok || report === undefined) return json(result, 403);
+          return new Response(reportMarkdown(report), {
+            status: 200,
+            headers: {
+              "content-type": "text/markdown; charset=utf-8",
+              "cache-control": "no-store",
+              "content-disposition": `attachment; filename="eon-after-action-${EXERCISE.toLowerCase()}.md"`,
+            },
+          });
+        }
         return json(result, result.ok ? 200 : 403);
       }
       if (path === "ledger/head") {

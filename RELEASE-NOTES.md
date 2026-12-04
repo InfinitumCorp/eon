@@ -8,6 +8,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Added
 
+- `GET /api/eon/report?role=teamlead&format=md` downloads the after-action report as a Markdown document (summary table, emitters, links, lessons) for exercise control. Pipes and line breaks in cells are escaped; a missing measure reads n/a. `format` must be json or md (400 otherwise). Tests in `report-markdown.test.ts` and `http.test.ts`.
 - `GET /api/eon/ledger/head?role=teamlead` returns the chain length, head hash, public key and verify status without entries, for cheap sync checks by monitors. 503 when the chain does not verify. Tests in `http.test.ts`.
 - `GET /api/eon/ledger` pages. `?since=n&limit=m` (limit 1 to 500) returns entries from entry n with a `page` block (`nextSince`, `complete`). The whole chain is still verified and the head and public key are still reported on every page. Without either parameter the answer is unchanged. Malformed values answer 400 naming the field. Tests in `http.test.ts`.
 - `GET /api/eon/metrics` returns operational counts for monitoring: exercise tick, clock state, ledger length, alerts (total and open), engagements by status, units and quarantined units. Counts only: no positions, detections, names or ledger text. Any signed-in reader may call it. Tests in `http.test.ts`.
