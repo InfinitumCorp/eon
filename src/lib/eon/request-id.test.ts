@@ -48,3 +48,9 @@ test("an unexpected failure answers a fixed 500 with the request id and no inter
   assert.equal(JSON.parse(body).error, "The exercise backend failed.");
   assert.ok(!body.includes("secret-storage-path"), "internal detail must not reach the client");
 });
+
+test("the browser's favicon request answers 204, not a 404 in the console", async () => {
+  const r = await worker.fetch(new Request("http://x/favicon.ico"), {});
+  assert.equal(r.status, 204);
+  assert.equal(await r.text(), "");
+});

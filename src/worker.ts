@@ -327,6 +327,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     const headers = { ...PAGE_HEADERS, "content-security-policy": await pageCsp(url.pathname, page) };
     return new Response(request.method === "HEAD" ? null : page, { headers });
   }
+  // The browser asks for a favicon on every page; there is none, so answer 204 rather than a 404 in the console.
+  if (url.pathname === "/favicon.ico" && (request.method === "GET" || request.method === "HEAD")) {
+    return new Response(null, { status: 204, headers: { "cache-control": "public, max-age=86400" } });
+  }
   // Anything outside /api/ is not a route: answer 404 before any token is checked, so an unknown path costs no signature work.
   if (!url.pathname.startsWith("/api/")) {
     return new Response("Not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
