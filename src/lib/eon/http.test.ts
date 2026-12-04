@@ -376,3 +376,66 @@ test("GET ledger: a malformed since or limit is a 400 that names the field", asy
     assert.match((await r.json()).error, /since|limit/, q);
   }
 });
+
+function postWith(exercise: Exercise, path: string, body: unknown, headers: Record<string, string> = {}) {
+  return handleEonRequest(
+    new Request(`http://x/api/eon/${path}`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    path,
+    exercise,
+  );
+}
+
+test("POST Idempotency-Key: a retry with the same key replays the first answer and runs the action once", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  const key = { "idempotency-key": "retry-0001-abcd" };
+  const first = await postWith(exercise, "sweep", { role: "operator" }, key);
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  const before = await exercise.read((eon) => eon.ledger.entries.length);
+
+  const again = await postWith(exercise, "sweep", { role: "operator" }, key);
+  assert.equal(again.status, 200);
+  assert.equal(again.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await again.json(), firstBody, "the same answer comes back");
+  assert.equal(await exercise.read((eon) => eon.ledger.entries.length), before, "the action did not run a second time");
+});
+
+test("POST Idempotency-Key: the same key with a different body is a 422, not a silent replay", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  const key = { "idempotency-key": "retry-0002-abcd" };
+  assert.equal((await postWith(exercise, "scan", { role: "operator", unitId: "eon-1", mode: "wide" }, key)).status, 200);
+  const clash = await postWith(exercise, "scan", { role: "operator", unitId: "eon-1", mode: "economy" }, key);
+  assert.equal(clash.status, 422);
+  assert.match((await clash.json()).error, /different request/);
+});
+
+test("POST Idempotency-Key: a malformed key is a 400 that names the header; no key runs every time", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  const bad = await postWith(exercise, "sweep", { role: "operator" }, { "idempotency-key": "short" });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /idempotency-key/);
+
+  const n0 = await exercise.read((eon) => eon.ledger.entries.length);
+  await postWith(exercise, "sweep", { role: "operator" });
+  await postWith(exercise, "sweep", { role: "operator" });
+  assert.ok((await exercise.read((eon) => eon.ledger.entries.length)) > n0, "without a key each request runs");
+});
+
+test("POST Idempotency-Key: a key is scoped to its route, so the same key on another route runs", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  const key = { "idempotency-key": "retry-0003-abcd" };
+  assert.equal((await postWith(exercise, "sweep", { role: "operator" }, key)).status, 200);
+  const other = await postWith(exercise, "battery", { role: "operator", unitId: "eon-1" }, key);
+  assert.equal(other.headers.get("idempotent-replayed"), null);
+});
+
+test("GET version: the idempotency contract (header, lifetime, kept answers) is published", async () => {
+  const body = await (await call("GET", "version")).json();
+  assert.equal(body.idempotency.header, "idempotency-key");
+  assert.equal(body.idempotency.ttlSeconds, 600);
+  assert.equal(body.idempotency.keptAnswers, 500);
+});

@@ -81,6 +81,45 @@ export function ledgerPaging(params: URLSearchParams): { ok: true; window?: { si
   return { ok: true, window: { since: start, limit: size } };
 }
 
+/** Header a client sends so a retried POST is not run twice. */
+export const IDEMPOTENCY_HEADER = "idempotency-key";
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._-]{8,64}$/;
+/** How long an answer is kept for replay, and how many answers one exercise remembers. */
+export const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+export const IDEMPOTENCY_MAX = 500;
+
+interface RememberedAnswer {
+  fingerprint: string;
+  status: number;
+  body: unknown;
+  at: number;
+}
+
+/** Answers kept per exercise instance (one Durable Object in production). Lost on eviction, by design: the ledger is the record. */
+const rememberedAnswers = new WeakMap<Exercise, Map<string, RememberedAnswer>>();
+
+function rememberedFor(exercise: Exercise): Map<string, RememberedAnswer> {
+  let memo = rememberedAnswers.get(exercise);
+  if (!memo) {
+    memo = new Map();
+    rememberedAnswers.set(exercise, memo);
+  }
+  const cutoff = Date.now() - IDEMPOTENCY_TTL_MS;
+  for (const [key, answer] of memo) if (answer.at < cutoff) memo.delete(key);
+  return memo;
+}
+
+/** Keeps the map in insertion order and drops the oldest answers past the bound. */
+function remember(memo: Map<string, RememberedAnswer>, key: string, answer: RememberedAnswer): void {
+  memo.delete(key);
+  memo.set(key, answer);
+  while (memo.size > IDEMPOTENCY_MAX) {
+    const oldest = memo.keys().next().value;
+    if (oldest === undefined) break;
+    memo.delete(oldest);
+  }
+}
+
 /** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
 const GET_PATHS = new Set(["", "health", "version", "metrics", "picture", "me", "feed/odin", "wrist", "report", "ledger", "ledger/head"]);
 const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
@@ -222,6 +261,7 @@ export async function handleEonRequest(request: Request, splat: string, exercise
           api: { version: API_VERSION, schema: `eon-mil-api/${API_VERSION}`, prefix: "/api/eon" },
           routes: { GET: [...GET_PATHS].sort(), POST: [...POST_PATHS].sort() },
           limits: { postBodyBytes: MAX_BODY_BYTES },
+          idempotency: { header: IDEMPOTENCY_HEADER, ttlSeconds: IDEMPOTENCY_TTL_MS / 1000, keptAnswers: IDEMPOTENCY_MAX },
           retired: RETIRED_PATHS,
           ledger: { algorithm: "SHA-256 over canonical JSON, Ed25519 over 'E(O)N-LEDGER-V1' + newline + hash" },
         });
@@ -344,7 +384,32 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     if (!parsed) return json({ ok: false, error: "Not found." }, 404);
     cleared(parsed.role);
     const action: Action = person ? { ...parsed, by: person } : parsed;
+
+    // Idempotent retries: a device that lost an answer can resend the same Idempotency-Key and get the first answer back
+    // without the action running a second time. Keys are scoped to the signed-in person and the route.
+    const keyHeader = request.headers.get(IDEMPOTENCY_HEADER);
+    let memoKey: string | null = null;
+    let memo: Map<string, RememberedAnswer> | null = null;
+    if (keyHeader !== null) {
+      if (!IDEMPOTENCY_KEY.test(keyHeader)) {
+        return json({ ok: false, error: `${IDEMPOTENCY_HEADER} must be 8 to 64 letters, digits, '.', '_' or '-'.` }, 400);
+      }
+      memoKey = `${person ?? ""}\n${path}\n${keyHeader}`;
+      memo = rememberedFor(exercise);
+      const hit = memo.get(memoKey);
+      if (hit) {
+        if (hit.fingerprint !== bodyText) {
+          return json({ ok: false, error: `This ${IDEMPOTENCY_HEADER} was already used with a different request.` }, 422);
+        }
+        return new Response(JSON.stringify(hit.body), {
+          status: hit.status,
+          headers: { "content-type": "application/json", "cache-control": "no-store", "idempotent-replayed": "true" },
+        });
+      }
+    }
     const outcome = await exercise.act(action);
+    // A server failure is not an answer to keep: the client should be able to retry it for real.
+    if (memo && memoKey !== null && outcome.status < 500) remember(memo, memoKey, { fingerprint: bodyText, status: outcome.status, body: outcome.body, at: Date.now() });
     return json(outcome.body, outcome.status);
   } catch (error) {
     if (error instanceof BadRequest) return json({ ok: false, error: error.message }, 400);
