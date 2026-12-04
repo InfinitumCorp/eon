@@ -68,6 +68,8 @@ The verified email is kept with each action in the log and written as `by` on ev
 | GET | `/api/eon/wrist` | `?unit=eon-1` (one wearer's wrist view) |
 | GET | `/api/eon/feed/odin` | — (read-only feed for ODIN°™) |
 | GET | `/api/eon/me` | — (the verified viewer and the clearance the Worker gave) |
+| GET | `/api/eon/metrics` | — (operational counts: tick, clock, ledger length, alerts, engagements by status, quarantined units; no positions, detections or ledger text) |
+| GET | `/api/eon/version` | — (API version, route lists, body limit and retired paths) |
 | GET | `/api/eon/ledger` | `?role=teamlead`. Entries, head and the Ed25519 public key to check them with |
 | GET | `/api/eon/report` | `?role=teamlead` |
 | POST | `/api/eon/sweep` | `{ role }` |

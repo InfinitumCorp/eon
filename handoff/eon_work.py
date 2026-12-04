@@ -225,6 +225,11 @@ API = [
     },
     {
         "method": "GET",
+        "path": "/api/eon/metrics",
+        "body": None,
+    },
+    {
+        "method": "GET",
         "path": "/api/eon/ledger",
         "body": "query role=teamlead",
     },

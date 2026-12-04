@@ -278,13 +278,45 @@ function localExercise(geoFlag: string | undefined): Exercise {
  */
 export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
-    const response = withSecurityHeaders(await route(request, env));
-    if (!new URL(request.url).pathname.startsWith("/api/")) return response;
+    const started = Date.now();
+    const id = requestIdOf(request);
+    const path = new URL(request.url).pathname;
+    let response: Response;
+    try {
+      response = withSecurityHeaders(await route(request, env));
+    } catch (error) {
+      // An unexpected failure is logged with its request id and answered with a fixed message: no stack, no detail.
+      console.error(JSON.stringify({ level: "error", msg: "unhandled", id, method: request.method, path, error: error instanceof Error ? error.name : "unknown" }));
+      response = withSecurityHeaders(Response.json({ ok: false, error: "The exercise backend failed." }, { status: 500, headers: { "cache-control": "no-store" } }));
+    }
     const headers = new Headers(response.headers);
-    headers.set("x-eon-api-version", API_VERSION);
+    // The id ties a client's report to one line in the Worker log. It never carries a sign-in or a body.
+    headers.set("x-request-id", id);
+    if (path.startsWith("/api/")) headers.set("x-eon-api-version", API_VERSION);
+    logRequest(id, request.method, path, response.status, Date.now() - started);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
+
+/** Request ids a client may send: short, printable, no spaces. Anything else gets a fresh id. */
+const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+/** The id to answer with: the client's own when it is well formed, so a caller can trace its request, else a new one. */
+export function requestIdOf(request: Request): string {
+  const incoming = request.headers.get("x-request-id")?.trim() ?? "";
+  return REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID();
+}
+
+/**
+ * One structured line per answer that matters: server errors (error) and refused floods (warn).
+ * Ordinary answers are not logged, so the log holds signal, not every poll from the console.
+ */
+function logRequest(id: string, method: string, path: string, status: number, ms: number): void {
+  if (status < 500 && status !== 429) return;
+  const line = JSON.stringify({ level: status >= 500 ? "error" : "warn", msg: "request", id, method, path, status, ms });
+  if (status >= 500) console.error(line);
+  else console.warn(line);
+}
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);

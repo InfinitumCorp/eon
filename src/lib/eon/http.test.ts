@@ -270,3 +270,31 @@ test("HEAD: /version answers 200 with no body", async () => {
   assert.equal(r.status, 200);
   assert.equal(await r.text(), "");
 });
+
+test("GET: /metrics returns counts for any signed-in reader, with no positions, detections or ledger text", async () => {
+  const r = await call("GET", "metrics", { headers: OPERATOR });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.api.version, API_VERSION);
+  assert.equal(body.tick, 0);
+  assert.equal(body.clockOn, false);
+  assert.ok(body.ledgerLength >= 1, "the exercise's opening entry is on the ledger");
+  assert.equal(body.engagements.total, 0);
+  assert.equal(body.units.total, 4);
+  const text = JSON.stringify(body);
+  for (const secret of ["truePos", "reportedPos", "payload", "detections", "entries", "publicKey"]) {
+    assert.ok(!text.includes(`"${secret}"`), `metrics must not carry ${secret}`);
+  }
+});
+
+test("GET: /metrics counts the sweep and rejects a write", async () => {
+  const exercise = new Exercise(new MemoryStore());
+  const sweep = await handleEonRequest(new Request("http://x/api/eon/sweep", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "operator" }) }), "sweep", exercise);
+  assert.equal(sweep.status, 200);
+  const metrics = await (await handleEonRequest(new Request("http://x/api/eon/metrics"), "metrics", exercise)).json();
+  assert.equal(metrics.tick, 1);
+  const post = await call("POST", "metrics", { body: { role: "operator" } });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET");
+});

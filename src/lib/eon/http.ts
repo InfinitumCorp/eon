@@ -54,7 +54,7 @@ function optionalHint(body: Record<string, unknown>): { ip?: string; domain?: st
 }
 
 /** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
-const GET_PATHS = new Set(["", "health", "version", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
+const GET_PATHS = new Set(["", "health", "version", "metrics", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
 const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
 
 function methodNotAllowed(allow: "GET" | "POST"): Response {
@@ -124,6 +124,7 @@ function parseAction(path: string, body: Record<string, unknown>): ClientAction 
  * GET  /api/eon/health
  * GET  /api/eon/picture?role=operator|teamlead
  * GET  /api/eon/me                           who the Worker verified, and the clearance it gave
+ * GET  /api/eon/metrics                      operational counts (no positions, detections or ledger text)
  * GET  /api/eon/feed/odin                     read-only feed of emitter fixes for ODIN°™
  * GET  /api/eon/wrist?unit=eon-1                  one wearer's wrist display
  * GET  /api/eon/ledger?role=teamlead
@@ -196,6 +197,10 @@ export async function handleEonRequest(request: Request, splat: string, exercise
           retired: RETIRED_PATHS,
           ledger: { algorithm: "SHA-256 over canonical JSON, Ed25519 over 'E(O)N-LEDGER-V1' + newline + hash" },
         });
+      }
+      if (path === "metrics") {
+        // Counts for monitoring. Any signed-in person may read them; they carry no positions, detections or ledger text.
+        return json({ ok: true, api: { version: API_VERSION }, ...(await exercise.read((eon) => eon.metrics())) });
       }
       if (path === "me") {
         // Who the Worker verified and what clearance it gave them. Null in local runs, where no one is named.

@@ -112,6 +112,7 @@ export const API = [
   { method: "GET", path: "/api/eon/wrist", body: "query unit" },
   { method: "GET", path: "/api/eon/feed/odin", body: null },
   { method: "GET", path: "/api/eon/me", body: null },
+  { method: "GET", path: "/api/eon/metrics", body: null },
   { method: "GET", path: "/api/eon/ledger", body: "query role=teamlead" },
   { method: "GET", path: "/api/eon/report", body: "query role=teamlead" },
   { method: "POST", path: "/api/eon/sweep", body: { role: "" } },
