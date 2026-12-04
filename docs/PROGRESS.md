@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (197 pass) pass on this branch.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (201 pass) pass on this branch (4 Dec 2026, commit 4fa3947).
 - [x] Fresh clone of `feat/eon-mil-backend-12h` at 14ac663 with `npm ci`: typecheck, typecheck:labyrinth, lint, build and test all pass (197 pass, 0 fail); `npm audit --omit=dev` reports 0 vulnerabilities.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
