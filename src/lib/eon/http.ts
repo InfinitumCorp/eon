@@ -53,6 +53,33 @@ function optionalHint(body: Record<string, unknown>): { ip?: string; domain?: st
   return hint;
 }
 
+/** Largest ledger page a client may ask for. */
+export const MAX_LEDGER_PAGE = 500;
+
+/**
+ * Reads `since` and `limit` for GET /api/eon/ledger. Both are optional; a
+ * whole number of 0 or more for `since`, 1 to MAX_LEDGER_PAGE for `limit`.
+ * With either present the answer is one page (`limit` defaults to the maximum).
+ */
+export function ledgerPaging(params: URLSearchParams): { ok: true; window?: { since: number; limit: number } } | { ok: false; error: string } {
+  const since = params.get("since");
+  const limit = params.get("limit");
+  if (since === null && limit === null) return { ok: true };
+  let start = 0;
+  if (since !== null) {
+    if (!/^\d{1,9}$/.test(since)) return { ok: false, error: "since must be a whole number, 0 or more." };
+    start = Number(since);
+  }
+  let size = MAX_LEDGER_PAGE;
+  if (limit !== null) {
+    if (!/^\d{1,4}$/.test(limit) || Number(limit) < 1 || Number(limit) > MAX_LEDGER_PAGE) {
+      return { ok: false, error: `limit must be a whole number from 1 to ${MAX_LEDGER_PAGE}.` };
+    }
+    size = Number(limit);
+  }
+  return { ok: true, window: { since: start, limit: size } };
+}
+
 /** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
 const GET_PATHS = new Set(["", "health", "version", "metrics", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
 const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
@@ -127,7 +154,7 @@ function parseAction(path: string, body: Record<string, unknown>): ClientAction 
  * GET  /api/eon/metrics                      operational counts (no positions, detections or ledger text)
  * GET  /api/eon/feed/odin                     read-only feed of emitter fixes for ODIN°™
  * GET  /api/eon/wrist?unit=eon-1                  one wearer's wrist display
- * GET  /api/eon/ledger?role=teamlead
+ * GET  /api/eon/ledger?role=teamlead[&since=n&limit=m]   whole ledger, or one page of entries from n (limit 1-500)
  * GET  /api/eon/report?role=teamlead                after-action report
  * POST /api/eon/sweep       { role }
  * POST /api/eon/emcon       { role, unitId, profile }   team lead only
@@ -222,9 +249,24 @@ export async function handleEonRequest(request: Request, splat: string, exercise
       if (path === "ledger") {
         const r = cleared(role(url.searchParams.get("role")));
         if (r !== "teamlead") return json({ ok: false, error: "Only the team lead reads the ledger." }, 403);
+        // Paging: `since` (entry number to start from) and `limit` (1–500). Without either, the whole ledger is returned as before.
+        const paging = ledgerPaging(url.searchParams);
+        if (!paging.ok) return json({ ok: false, error: paging.error }, 400);
         return json(
           await exercise.read(async (eon) => {
             const verify = await eon.verify();
+            const entries = paging.window
+              ? eon.ledger.entries.slice(paging.window.since, paging.window.since + paging.window.limit)
+              : eon.ledger.entries;
+            const page = paging.window
+              ? {
+                  since: paging.window.since,
+                  limit: paging.window.limit,
+                  count: entries.length,
+                  nextSince: paging.window.since + entries.length,
+                  complete: paging.window.since + entries.length >= eon.ledger.entries.length,
+                }
+              : undefined;
             return {
               ok: verify.ok,
               product: "E(O)N™ MIL",
@@ -239,7 +281,8 @@ export async function handleEonRequest(request: Request, splat: string, exercise
                 ? "This instance's key, derived from the configured ledger seed. A restart keeps the same key."
                 : "This instance's key. A restart re-signs the replayed log with a new key; the hash chain is unchanged.",
               verify: "node --experimental-strip-types scripts/verify-ledger.ts <this file>",
-              entries: eon.ledger.entries,
+              ...(page ? { page } : {}),
+              entries,
             };
           }),
         );

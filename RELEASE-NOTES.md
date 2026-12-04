@@ -8,6 +8,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Added
 
+- `GET /api/eon/ledger` pages. `?since=n&limit=m` (limit 1 to 500) returns entries from entry n with a `page` block (`nextSince`, `complete`). The whole chain is still verified and the head and public key are still reported on every page. Without either parameter the answer is unchanged. Malformed values answer 400 naming the field. Tests in `http.test.ts`.
 - `GET /api/eon/metrics` returns operational counts for monitoring: exercise tick, clock state, ledger length, alerts (total and open), engagements by status, units and quarantined units. Counts only: no positions, detections, names or ledger text. Any signed-in reader may call it. Tests in `http.test.ts`.
 - Every answer carries `x-request-id`. A well-formed client id (8–64 characters of letters, digits, `.`, `_`, `-`) is echoed so a caller can trace its request; anything else gets a fresh UUID. Server errors and 429s write one structured log line with that id and the status (no headers, bodies or sign-in data). Tests in `request-id.test.ts`.
 - An unexpected failure answers a fixed `500` with the request id and no internal detail; the detail stays in the Worker log.

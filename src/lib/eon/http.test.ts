@@ -298,3 +298,38 @@ test("GET: /metrics counts the sweep and rejects a write", async () => {
   assert.equal(post.status, 405);
   assert.equal(post.headers.get("allow"), "GET");
 });
+
+test("GET ledger: no paging parameters returns the whole ledger with no page block", async () => {
+  const body = await (await call("GET", "ledger", { query: "role=teamlead", headers: LEAD })).json();
+  assert.equal(body.page, undefined);
+  assert.equal(body.entries.length, body.length);
+});
+
+test("GET ledger: since and limit return one page with a cursor that reaches the end", async () => {
+  const whole = await (await call("GET", "ledger", { query: "role=teamlead", headers: LEAD })).json();
+  const first = await (await call("GET", "ledger", { query: "role=teamlead&since=0&limit=1", headers: LEAD })).json();
+  assert.equal(first.entries.length, 1);
+  assert.equal(first.entries[0].seq, 0);
+  assert.equal(first.page.nextSince, 1);
+  assert.equal(first.page.complete, whole.length === 1);
+  assert.equal(first.length, whole.length, "the page still reports the whole chain length");
+  assert.equal(first.head, whole.head, "the page still reports the chain head");
+
+  const rest = await (await call("GET", "ledger", { query: `role=teamlead&since=${first.page.nextSince}&limit=500`, headers: LEAD })).json();
+  assert.equal(rest.entries.length, whole.length - 1);
+  assert.equal(rest.page.complete, true);
+});
+
+test("GET ledger: a since past the end is an empty, complete page, not an error", async () => {
+  const body = await (await call("GET", "ledger", { query: "role=teamlead&since=999999", headers: LEAD })).json();
+  assert.equal(body.entries.length, 0);
+  assert.equal(body.page.complete, true);
+});
+
+test("GET ledger: a malformed since or limit is a 400 that names the field", async () => {
+  for (const q of ["since=-1", "since=abc", "since=1.5", "since=1234567890", "limit=0", "limit=501", "limit=ten", "limit="]) {
+    const r = await call("GET", "ledger", { query: `role=teamlead&${q}`, headers: LEAD });
+    assert.equal(r.status, 400, q);
+    assert.match((await r.json()).error, /since|limit/, q);
+  }
+});
