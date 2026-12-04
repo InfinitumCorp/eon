@@ -81,7 +81,7 @@ export function ledgerPaging(params: URLSearchParams): { ok: true; window?: { si
 }
 
 /** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
-const GET_PATHS = new Set(["", "health", "version", "metrics", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
+const GET_PATHS = new Set(["", "health", "version", "metrics", "picture", "me", "feed/odin", "wrist", "report", "ledger", "ledger/head"]);
 const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
 
 function methodNotAllowed(allow: "GET" | "POST"): Response {
@@ -245,6 +245,26 @@ export async function handleEonRequest(request: Request, splat: string, exercise
         const r = cleared(role(url.searchParams.get("role")));
         const result = await exercise.read((eon) => eon.report(r));
         return json(result, result.ok ? 200 : 403);
+      }
+      if (path === "ledger/head") {
+        // Cheap sync check for monitors: length, head hash, key and verify status, with no entries. Team lead only, like the ledger.
+        const r = cleared(role(url.searchParams.get("role")));
+        if (r !== "teamlead") return json({ ok: false, error: "Only the team lead reads the ledger." }, 403);
+        const head = await exercise.read(async (eon) => {
+          const verify = await eon.verify();
+          return {
+            ok: verify.ok,
+            product: "E(O)N™ MIL",
+            exercise: EXERCISE,
+            tick: eon.tick,
+            length: verify.length,
+            head: eon.ledger.head,
+            publicKey: await eon.ledger.publicKeyHex(),
+            signer: eon.ledger.stable ? "stable" : "ephemeral",
+          };
+        });
+        // A broken chain answers 503 so a status-code probe sees it, as /api/eon/health does.
+        return json(head, head.ok ? 200 : 503);
       }
       if (path === "ledger") {
         const r = cleared(role(url.searchParams.get("role")));

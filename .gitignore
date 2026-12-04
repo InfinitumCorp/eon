@@ -13,3 +13,6 @@ __pycache__/
 # Fetched v2fly geo datasets and the saved geo-routing toggle. Never commit the binaries.
 /data/geo/
 /data/settings.json
+
+# Browser automation scratch output.
+.playwright-mcp/

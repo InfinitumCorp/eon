@@ -71,6 +71,7 @@ The verified email is kept with each action in the log and written as `by` on ev
 | GET | `/api/eon/metrics` | — (operational counts: tick, clock, ledger length, alerts, engagements by status, quarantined units; no positions, detections or ledger text) |
 | GET | `/api/eon/version` | — (API version, route lists, body limit and retired paths) |
 | GET | `/api/eon/ledger` | `?role=teamlead`. Entries, head and the Ed25519 public key to check them with. Add `since=n&limit=m` (limit 1–500) for one page of entries from entry n; the page carries `nextSince` and `complete`, and the whole chain is still verified |
+| GET | `/api/eon/ledger/head` | `?role=teamlead`. Length, head hash, public key and verify status, with no entries. Answers 503 when the chain does not verify |
 | GET | `/api/eon/report` | `?role=teamlead` |
 | POST | `/api/eon/sweep` | `{ role }` |
 | POST | `/api/eon/emcon` | `{ role, unitId, profile: normal\|reduced\|silent }` (team lead) |

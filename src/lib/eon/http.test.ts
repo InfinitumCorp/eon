@@ -326,6 +326,31 @@ test("GET ledger: a since past the end is an empty, complete page, not an error"
   assert.equal(body.page.complete, true);
 });
 
+test("GET ledger/head: the team lead gets length, head, key and status with no entries", async () => {
+  const r = await call("GET", "ledger/head", { query: "role=teamlead", headers: LEAD });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.entries, undefined, "no entries on the head route");
+  assert.match(body.head, /^[0-9a-f]{64}$/);
+  assert.match(body.publicKey, /^[0-9a-f]{64}$/);
+  assert.ok(body.length >= 1);
+  const whole = await (await call("GET", "ledger", { query: "role=teamlead", headers: LEAD })).json();
+  assert.equal(body.head, whole.head, "the head route agrees with the full ledger");
+  assert.equal(body.length, whole.length);
+});
+
+test("GET ledger/head: operators are refused with a 403, and a tampered chain answers 503", async () => {
+  assert.equal((await call("GET", "ledger/head", { query: "role=teamlead", headers: OPERATOR })).status, 403);
+  const exercise = new Exercise(new MemoryStore());
+  await exercise.read((eon) => {
+    (eon.ledger.entries[0] as unknown as Record<string, unknown>).timestamp = "tampered";
+  });
+  const broken = await handleEonRequest(new Request("http://x/api/eon/ledger/head?role=teamlead", { headers: LEAD }), "ledger/head", exercise);
+  assert.equal(broken.status, 503);
+  assert.equal((await broken.json()).ok, false);
+});
+
 test("GET ledger: a malformed since or limit is a 400 that names the field", async () => {
   for (const q of ["since=-1", "since=abc", "since=1.5", "since=1234567890", "limit=0", "limit=501", "limit=ten", "limit="]) {
     const r = await call("GET", "ledger", { query: `role=teamlead&${q}`, headers: LEAD });
