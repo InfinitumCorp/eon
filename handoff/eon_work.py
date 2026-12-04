@@ -12,7 +12,7 @@ It models no signal, no jamming, no weapon and no real location.
 
 REPO = "https://github.com/InfinitumCorp/eon"
 
-HEAD = "32a8421"
+HEAD = "6549490"
 
 EXERCISE = "QUIETFIELD"
 
@@ -40,9 +40,9 @@ RULES = {
     "noDataSale": True,
     "privateLedger": True,
     "engagements": "An operator may request. Only the team lead orders. Rules-of-engagement refusals are recorded. Outcomes are exercise results, not modelled effects.",
-    "identity": "Cloudflare Access signs every request. The Worker verifies the token and records the signed-in email on each decision.",
+    "identity": "Cumulus ID is the only sign-in. Every API request needs a Cumulus ID access token; the Worker verifies it (ES256, realm keys, issuer, audience, expiry, typ Bearer) and records the verified email on each decision. No Cloudflare Access on this API.",
     "deviceIntegrity": "Checks run on each wearer's device; only pass or fail per check and one health score leave it. In this exercise the signals are scripted. A browser cannot inspect a real phone.",
-    "host": "Cloudflare Workers, project eon, one Durable Object. Deployed behind Cloudflare Access.",
+    "host": "Cloudflare Workers, project eon, one Durable Object. Sign-in is Cumulus ID; the pages are public shells with no exercise data.",
     "backend": "Live state in the Durable Object. The shared Infinitum Corp Supabase project (eon schema) holds only the team-lead roster and a record of finished runs; no picture data.",
 }
 
@@ -91,10 +91,90 @@ COMMITS = [
         "sha": "0be9a36",
         "did": "BUILD_RULES: Conductor renamed :\\ARCHITECT\\™.",
     },
+    {
+        "sha": "0ef1cc2",
+        "did": "405 with an Allow header for a known path and the wrong method (E(O)N and Assurance).",
+    },
+    {
+        "sha": "860a70b",
+        "did": "Labyrinth relay forwards only the nine commands the client sends.",
+    },
+    {
+        "sha": "7ae5116",
+        "did": "Concurrent roster and Cumulus ID key fetches share one outbound call.",
+    },
+    {
+        "sha": "3d3f8b0",
+        "did": "Catalog pinned to its documented list; lint fails on a test file npm test does not run.",
+    },
+    {
+        "sha": "281267d",
+        "did": "Handoff record: Cumulus ID sign-in, 97.3% calibration, current HEAD.",
+    },
+    {
+        "sha": "9f0c903",
+        "did": "README: access.ts is the Labyrinth relay's check only.",
+    },
+    {
+        "sha": "736eb64",
+        "did": "Ledger verification runs in parallel batches, same first-failure answer.",
+    },
+    {
+        "sha": "ad1d896",
+        "did": "CI: auto-deploy is manual only; lint fails on scheduled workflows.",
+    },
+    {
+        "sha": "33e57ca",
+        "did": "Optional stable ledger signing key from EON_LEDGER_SEED.",
+    },
+    {
+        "sha": "40c3c0b",
+        "did": "HTTP: HEAD on a GET route answers the GET status with no body.",
+    },
+    {
+        "sha": "5928c3c",
+        "did": "Assurance: HEAD on the catalog answers 200 with no body; docs and progress.",
+    },
+    {
+        "sha": "86da520",
+        "did": "Worker: rate limits on /api/* and security headers on every answer; ws override clears dev-tool audit.",
+    },
+    {
+        "sha": "ccf8332",
+        "did": "API: CSP and frame-deny on every answer; release notes and ship checklist.",
+    },
+    {
+        "sha": "58560e3",
+        "did": "Handoff: feed sign-in and ledger key wording match the code; limit comment.",
+    },
+    {
+        "sha": "31e7436",
+        "did": "README: /api/eon/me in the HTTP table; 429 and dependency notes.",
+    },
+    {
+        "sha": "39a6ca7",
+        "did": "Exercise: a failed clock tick still books the next tick.",
+    },
+    {
+        "sha": "beaff76",
+        "did": "Rate limiter evicts the least recently used key, not an active one.",
+    },
+    {
+        "sha": "efe2581",
+        "did": "Worker: bare /health removed; non-API paths answer 404 before any limit or token check.",
+    },
+    {
+        "sha": "63746f1",
+        "did": "Archive: run_key idempotency and bounded retry for run writes (migration 20261203120000, not yet applied).",
+    },
+    {
+        "sha": "6549490",
+        "did": "Checks: run_key in the schema check; release notes and test count (193).",
+    },
 ]
 
 FILES = {
-    "src/worker.ts": "Cloudflare Worker entry. Verifies Access, sets the person and clearance, routes to the Durable Object.",
+    "src/worker.ts": "Cloudflare Worker entry. Verifies the Cumulus ID token, sets the person and clearance, routes to the Durable Object.",
     "src/console.ts": "White console page.",
     "src/wrist.ts": "Per-wearer wrist display page.",
     "src/lib/eon/scenario.ts": "Units, synthetic emitters, link paths and the scripted events.",
@@ -136,6 +216,16 @@ API = [
     {
         "method": "GET",
         "path": "/api/eon/feed/odin",
+        "body": None,
+    },
+    {
+        "method": "GET",
+        "path": "/api/eon/me",
+        "body": None,
+    },
+    {
+        "method": "GET",
+        "path": "/api/eon/metrics",
         "body": None,
     },
     {
@@ -306,7 +396,7 @@ WORK = [
     {
         "name": "Cooperative geolocation",
         "done": True,
-        "detail": "Range-weighted least squares with a 95% error radius, calibrated at 96% over 100 seeds.",
+        "detail": "Range-weighted least squares with a 95% error radius, calibrated at 97.3% over 100 seeds (5,100 fixes).",
     },
     {
         "name": "Link protection",
@@ -351,7 +441,7 @@ WORK = [
     {
         "name": "Checkable ledger export",
         "done": True,
-        "detail": "The team lead downloads the ledger with its Ed25519 public key; scripts/verify-ledger.ts checks it offline. The key is per instance; a restart re-signs, the hash chain is unchanged.",
+        "detail": "The team lead downloads the ledger with its Ed25519 public key; scripts/verify-ledger.ts checks it offline. The key is per instance unless EON_LEDGER_SEED is set, in which case it is stable across restarts. A restart without a seed re-signs; the hash chain is unchanged.",
     },
     {
         "name": "Durable exercise",
@@ -361,7 +451,7 @@ WORK = [
     {
         "name": "Identity and roles",
         "done": True,
-        "detail": "Access JWT verified in the Worker. Signed-in email on every decision. Team lead locked to TEAM_LEADS.",
+        "detail": "Cumulus ID access token verified in the Worker. Verified email on every decision. Team lead locked to TEAM_LEADS or the roster by verified email.",
     },
     {
         "name": "Console and wrist display",
@@ -371,7 +461,7 @@ WORK = [
     {
         "name": "Deployed",
         "done": True,
-        "detail": "Cloudflare Workers at eon.infinitumcorp.workers.dev behind Cloudflare Access.",
+        "detail": "Cloudflare Workers at eon.infinitumcorp.workers.dev from an earlier build. The Cumulus ID sign-in on feat/eon-mil-backend-12h is not deployed; deploy waits for William.",
     },
     {
         "name": "CI",
@@ -396,7 +486,7 @@ WORK = [
     {
         "name": "ODIN°™ pulls the feed",
         "done": False,
-        "detail": "ODIN°™ is not deployed and does not call the feed yet. It would pull with a Cloudflare Access service token.",
+        "detail": "ODIN°™ is not deployed and does not call the feed yet. It would pull with a Cumulus ID access token for a service account in the realm. A Cloudflare Access service token no longer opens the feed (it is behind Cumulus ID on this branch).",
     },
     {
         "name": "Real device checks",

@@ -23,7 +23,7 @@ export type Action = (
   | { op: "tick" }
   | { op: "reset"; role: Role }
 ) & {
-  /** Signed-in person (Cloudflare Access) behind the action. Kept in the log so replay attributes it again. */
+  /** Verified person (Cumulus ID email, or cid:<subject>) behind the action. Kept in the log so replay attributes it again. */
   by?: string;
   /** Wall-clock time the action was taken, ms. Not used by replay; dates the run. */
   at?: number;
@@ -171,11 +171,15 @@ export class Exercise {
    */
   archive: ((run: RunRecord) => Promise<void>) | null = null;
 
-  constructor(store: ActionStore, seed = 7, scheduler: Scheduler | null = null, geo: GeoRouting = DISABLED_GEO) {
+  /** Optional 32-byte seed for a stable ledger signing key; absent means a new key per instance. */
+  private readonly ledgerSeed: Uint8Array | undefined;
+
+  constructor(store: ActionStore, seed = 7, scheduler: Scheduler | null = null, geo: GeoRouting = DISABLED_GEO, ledgerSeed?: Uint8Array) {
     this.store = store;
     this.seed = seed;
     this.scheduler = scheduler;
     this.geo = geo;
+    this.ledgerSeed = ledgerSeed;
   }
 
   private async schedule(eon: Eon) {
@@ -195,16 +199,28 @@ export class Exercise {
         await this.scheduler?.clear();
         return null;
       }
-      const outcome = await this.commit(eon, { op: "tick", at: this.now() });
-      await this.schedule(eon);
-      if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
-      return outcome;
+      try {
+        const outcome = await this.commit(eon, { op: "tick", at: this.now() });
+        if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
+        return outcome;
+      } finally {
+        // Book the next tick even when this one failed to commit. Otherwise a storage error would stop a running clock for good.
+        await this.schedule(eon);
+      }
     });
   }
 
   /** Apply an action and append it to the log; on a storage failure drop memory. */
   private async commit(eon: Eon, action: Action): Promise<Outcome> {
-    const outcome = await applyAction(eon, action);
+    let outcome: Outcome;
+    try {
+      outcome = await applyAction(eon, action);
+    } catch (error) {
+      // An action that throws (for example a ledger refusal) was never logged, but it may have changed memory first.
+      // Drop memory so the next request rebuilds from the log, which is the only state anyone can verify.
+      this.eon = null;
+      throw error;
+    }
     try {
       await this.store.append(this.seq, action);
       if (this.seq === 0) this.startedAt = action.at ?? null;
@@ -226,7 +242,7 @@ export class Exercise {
   private async ready(): Promise<Eon> {
     if (this.eon) return this.eon;
     const log = await this.store.load();
-    const eon = await Eon.create(this.seed, this.geo);
+    const eon = await Eon.create(this.seed, this.geo, this.ledgerSeed);
     for (const action of log) await applyAction(eon, action);
     this.eon = eon;
     this.seq = log.length;
@@ -268,7 +284,7 @@ export class Exercise {
         if (this.seq > 0) await this.archiveRun(ending, "reset", action.by ?? null);
         await this.store.clear();
         await this.scheduler?.clear();
-        this.eon = await Eon.create(this.seed, this.geo);
+        this.eon = await Eon.create(this.seed, this.geo, this.ledgerSeed);
         this.seq = 0;
         this.replayed = 0;
         this.startedAt = null;

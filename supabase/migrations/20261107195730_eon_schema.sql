@@ -24,7 +24,7 @@ create table eon.team_leads (
 );
 
 comment on table eon.team_leads is
-  'Signed-in emails (Cloudflare Access) cleared to act as E(O)N team lead. Everyone else who signs in is an operator.';
+  'Emails signed in with Cumulus ID and cleared to act as E(O)N team lead. Everyone else who signs in is an operator.';
 
 create table eon.exercise_runs (
   id bigint generated always as identity primary key,

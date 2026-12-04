@@ -17,6 +17,9 @@ export type CertFetcher = (url: string) => Promise<{ keys: AccessJwk[] }>;
 export type AccessResult = { ok: true; email: string } | { ok: false; error: string };
 
 const CERT_TTL_MS = 60 * 60 * 1000;
+/** Key fetches give up after this long, so a stalled Access team cannot hold every request open. */
+const OUTBOUND_TIMEOUT_MS = 5000;
+
 let cache: { url: string; at: number; keys: AccessJwk[] } | null = null;
 
 /** Tests only: forget cached signing keys. */
@@ -25,7 +28,7 @@ export function resetAccessCache() {
 }
 
 const defaultFetcher: CertFetcher = async (url) => {
-  const res = await fetch(url);
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Access certs returned ${res.status}.`);
   return (await res.json()) as { keys: AccessJwk[] };
 };
@@ -88,7 +91,8 @@ export async function verifyAccessJwt(
   if (typeof claims.nbf === "number" && claims.nbf > seconds + 60) return { ok: false, error: "Access token is not valid yet." };
 
   // People carry an email; service tokens carry a common name.
-  const who = typeof claims.email === "string" ? claims.email : typeof claims.common_name === "string" ? `service:${claims.common_name}` : null;
+  // An empty email or common name names no one.
+  const who = typeof claims.email === "string" && claims.email.trim() ? claims.email : typeof claims.common_name === "string" && claims.common_name.trim() ? `service:${claims.common_name}` : null;
   if (!who) return { ok: false, error: "Access token names no one." };
   return { ok: true, email: who.slice(0, 254) };
 }

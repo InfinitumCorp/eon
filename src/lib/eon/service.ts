@@ -37,6 +37,8 @@ import type {
   EmitterTruth,
   Engagement,
   EngagementMethod,
+  EngagementStatus,
+  Metrics,
   Fix,
   LinkState,
   NavState,
@@ -172,8 +174,8 @@ export class Eon {
     }));
   }
 
-  static async create(seed = 7, geo: GeoRouting = DISABLED_GEO): Promise<Eon> {
-    const eon = new Eon(await Ledger.create(), seed, geo);
+  static async create(seed = 7, geo: GeoRouting = DISABLED_GEO, ledgerSeed?: Uint8Array): Promise<Eon> {
+    const eon = new Eon(await Ledger.create(ledgerSeed), seed, geo);
     await eon.record("exercise", "control", EXERCISE, { units: UNITS.map((u) => u.id), note: "Simulated exercise. Not for operational use." });
     return eon;
   }
@@ -838,6 +840,32 @@ export class Eon {
       ledgerHead: this.ledger.head,
       // Operators see that the chain holds; the team lead reads it.
       ledger: role === "teamlead" ? this.ledger.entries.slice(-50) : [],
+    };
+  }
+
+  /**
+   * Operational counts for monitoring: exercise clock, ledger size, alerts,
+   * engagements by status and quarantined units. Counts only, so any signed-in
+   * person may read them; no positions, detections, names or ledger text.
+   */
+  metrics(): Metrics {
+    const byStatus = (status: EngagementStatus) => this.engagements.filter((e) => e.status === status).length;
+    return {
+      exercise: EXERCISE,
+      tick: this.tick,
+      clockOn: this.clockState.on,
+      ledgerLength: this.ledger.entries.length,
+      alerts: { total: this.alerts.length, open: this.alerts.filter((a) => !a.acked).length },
+      engagements: {
+        total: this.engagements.length,
+        requested: byStatus("requested"),
+        ordered: byStatus("ordered"),
+        effective: byStatus("effective"),
+        intercepted: byStatus("intercepted"),
+        rejected: byStatus("rejected"),
+      },
+      units: { total: this.units.length, quarantined: this.units.filter((u) => u.quarantined).length },
+      fixes: this.fixes.size,
     };
   }
 

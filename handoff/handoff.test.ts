@@ -19,7 +19,7 @@ test("the JavaScript and Python records are generated from the TypeScript one (r
 test("the JavaScript record exports the same data and brief", async () => {
   const js = await import("./eon_work.js");
   for (const name of ["REPO", "HEAD", "ROLES", "RULES", "COMMITS", "API", "SCENARIO", "CHECKS", "WORK", "NOT_DONE"]) {
-    assert.deepEqual(js[name], (ts as Record<string, unknown>)[name], name);
+    assert.deepEqual((js as unknown as Record<string, unknown>)[name], (ts as unknown as Record<string, unknown>)[name], name);
   }
   assert.equal(js.brief(), ts.brief());
 });

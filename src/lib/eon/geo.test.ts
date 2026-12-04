@@ -147,7 +147,7 @@ test("fetch writes the datasets only when the official sum and the bytes agree",
   const fetchImpl = (async (url: string) => {
     const body = files.get(url);
     if (!body) return new Response("missing", { status: 404 });
-    return new Response(body);
+    return new Response(new Uint8Array(body));
   }) as typeof fetch;
   const saved = await fetchGeoDatasets({ lock, destDir: dir, fetchImpl });
   assert.deepEqual(saved.map((s) => s.sha256), [geoipSum, geositeSum]);
@@ -158,9 +158,9 @@ test("fetch writes the datasets only when the official sum and the bytes agree",
   await assert.rejects(fetchGeoDatasets({ lock: drifted, destDir: dir, fetchImpl }), ChecksumMismatch);
 
   const corruptFetch = (async (url: string) => {
-    if (url === lock.datasets[0].url) return new Response(Buffer.from("tampered"));
+    if (url === lock.datasets[0].url) return new Response(new Uint8Array(Buffer.from("tampered")));
     const body = files.get(url);
-    return new Response(body ?? "missing", { status: body ? 200 : 404 });
+    return new Response(body ? new Uint8Array(body) : "missing", { status: body ? 200 : 404 });
   }) as typeof fetch;
   await assert.rejects(fetchGeoDatasets({ lock, destDir: path.join(dir, "bad"), fetchImpl: corruptFetch }), /Checksum mismatch/);
   await assert.rejects(readFile(path.join(dir, "bad", "geoip.dat.partial")));
