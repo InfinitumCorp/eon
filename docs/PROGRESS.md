@@ -11,7 +11,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Done and verified**
 
-- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (201 pass) pass on this branch (4 Dec 2026, commit 4fa3947).
+- [x] `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (225 pass) pass on this branch (4 Dec 2026, commit 4fa3947).
 - [x] Fresh clone of `feat/eon-mil-backend-12h` at 14ac663 with `npm ci`: typecheck, typecheck:labyrinth, lint, build and test all pass (197 pass, 0 fail); `npm audit --omit=dev` reports 0 vulnerabilities.
 - [x] A fresh clone of `feat/eon-mil-backend-12h` with `npm ci` passes all four gates (re-run on commit 6047245, 187 pass, in a scratch directory, not the worktree).
 - [x] CI on pull request #7 (`test.yml`): every step green (typecheck, lint, build, test).
@@ -201,6 +201,18 @@ Checked and left as they are: the Durable Object serialises every action (`exerc
 
 - **Run archive is idempotent and retried.** `eon.exercise_runs` gets a `run_key` column (migration `20261203120000_eon_exercise_run_key.sql`, unique, nullable for old rows). The Worker sends a deterministic key (`exercise:ended_at:ledger_head`) and an upsert with `resolution=ignore-duplicates`, so a retry after a lost answer cannot add the same run twice. Timeouts, network errors, 429 and 5xx are retried up to three tries with a short pause; other refusals fail at once. Tests in `src/lib/eon/supabase.test.ts`.
 - **Not yet applied to Supabase.** The migration is in the repo only. Apply it with the other `eon` migrations when William approves the database work; until then the archive write fails on the unknown column and is logged, as before.
+
+## Done in the feature pass (4 Dec 2026)
+
+Added in the existing architecture, one tested increment each. Gates before each commit: build, typecheck, typecheck:labyrinth, lint, test (225 pass).
+
+- **Ledger paging.** `GET /api/eon/ledger?since=n&limit=m` (limit 1 to 500) returns one page with `nextSince` and `complete`; the whole chain is still verified on each page.
+- **Ledger head.** `GET /api/eon/ledger/head?role=teamlead` returns length, head hash, public key and verify status with no entries. 503 when the chain does not verify.
+- **After-action report as Markdown.** `GET /api/eon/report?role=teamlead&format=md` is a download for exercise control (`src/lib/eon/report-markdown.ts`). Cells escape pipes and line breaks; a missing measure reads n/a.
+- **Idempotent POSTs.** `Idempotency-Key` (8 to 64 letters, digits, `.`, `_`, `-`). A retry with the same key and body replays the first answer (`idempotent-replayed: true`) and the action runs once; the same key with a different body is a 422. Scoped to the person and the route; answers kept 10 minutes, up to 500, per exercise instance; 5xx answers are never kept. Published in `GET /api/eon/version`.
+- **Housekeeping.** `.playwright-mcp/` is ignored; `handoff/` regenerates with no drift.
+
+**Limit of the idempotency memory:** it lives in the running exercise instance. If the Durable Object is evicted, a retry after that point runs again. The ledger is still the record of what ran.
 
 ## Next
 
