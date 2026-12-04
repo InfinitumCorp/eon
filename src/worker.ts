@@ -9,7 +9,7 @@ import { WRIST_HTML } from "./wrist.ts";
 import { type DurableStorageLike, DurableStore, Exercise, MemoryStore, type Scheduler } from "./lib/eon/exercise.ts";
 import { type AccessConfig, type CertFetcher, verifyAccessJwt } from "./lib/eon/access.ts";
 import { type CumulusIdConfig, cumulusIdConfigOf, type JwksFetcher, verifyCumulusIdToken } from "./lib/eon/cumulus-id.ts";
-import { CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
+import { API_VERSION, CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
 import { FixedWindowLimiter } from "./lib/eon/rate-limit.ts";
 import { EXERCISE } from "./lib/eon/scenario.ts";
 import { EonDb, type Fetcher, supabaseConfig, TeamLeadCache } from "./lib/eon/supabase.ts";
@@ -278,7 +278,11 @@ function localExercise(geoFlag: string | undefined): Exercise {
  */
 export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
-    return withSecurityHeaders(await route(request, env));
+    const response = withSecurityHeaders(await route(request, env));
+    if (!new URL(request.url).pathname.startsWith("/api/")) return response;
+    const headers = new Headers(response.headers);
+    headers.set("x-eon-api-version", API_VERSION);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
 

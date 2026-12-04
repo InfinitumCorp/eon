@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Exercise, MemoryStore } from "./exercise.ts";
 import { readCappedText } from "./body.ts";
-import { CLEARANCE_HEADER, MAX_BODY_BYTES, PERSON_HEADER, handleEonRequest } from "./http.ts";
+import { API_VERSION, CLEARANCE_HEADER, MAX_BODY_BYTES, PERSON_HEADER, handleEonRequest } from "./http.ts";
 
 /** Calls the HTTP contract directly, against a fresh in-memory exercise. */
 function call(method: string, path: string, opts: { body?: unknown; query?: string; headers?: Record<string, string> } = {}) {
@@ -237,4 +237,36 @@ test("HEAD: a POST route is still a 405 naming POST, and an unknown path is a 40
   assert.equal(sweep.status, 405);
   assert.equal(sweep.headers.get("allow"), "POST");
   assert.equal((await call("HEAD", "nope")).status, 404);
+});
+
+test("GET: /version describes the contract version, its routes and the retired paths, with no sign-in data", async () => {
+  const r = await call("GET", "version");
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.api.version, API_VERSION);
+  assert.equal(body.api.schema, `eon-mil-api/${API_VERSION}`);
+  assert.equal(body.limits.postBodyBytes, MAX_BODY_BYTES);
+  assert.ok(body.routes.GET.includes("version") && body.routes.GET.includes("picture"));
+  assert.ok(body.routes.POST.includes("sweep") && !body.routes.POST.includes("version"));
+  assert.deepEqual(body.retired, [{ path: "/health", retiredIn: "1", use: "/api/eon/health" }]);
+  assert.equal(body.viewer, undefined);
+});
+
+test("GET: /version lists exactly the routes the router serves, so the list cannot drift", async () => {
+  const body = await (await call("GET", "version")).json();
+  for (const path of body.routes.GET) {
+    if (path === "") continue;
+    const r = await call("GET", path, { query: "role=teamlead&unit=eon-1", headers: LEAD });
+    assert.notEqual(r.status, 404, `GET ${path} is listed but not served`);
+  }
+  for (const path of body.routes.POST) {
+    const r = await call("POST", path, { body: {} });
+    assert.notEqual(r.status, 404, `POST ${path} is listed but not served`);
+  }
+});
+
+test("HEAD: /version answers 200 with no body", async () => {
+  const r = await call("HEAD", "version");
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "");
 });

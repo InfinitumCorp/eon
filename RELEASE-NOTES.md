@@ -8,6 +8,8 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 
 ### Added
 
+- `GET /api/eon/version` describes the HTTP contract: the API version (`1`), the schema id, every route the router serves for GET and POST (generated from the same sets, so the list cannot drift), the POST body limit, the retired paths (`/health` → `/api/eon/health`) and the ledger algorithm. Every `/api/*` answer carries `x-eon-api-version`. Tests check that each listed route is served.
+
 - Strict Labyrinth typecheck runs in CI, and a test keeps its file list complete.
 
 - Request limits on every `/api/*` route: 600 requests a minute per client address (before any token is checked), 240 reads and 60 writes a minute per signed-in person. Past a limit the answer is 429 with `Retry-After`.

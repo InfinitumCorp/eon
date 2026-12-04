@@ -54,12 +54,21 @@ function optionalHint(body: Record<string, unknown>): { ip?: string; domain?: st
 }
 
 /** Paths answered to GET, and paths answered to POST. A known path with the other method is a 405, not a 404. */
-const GET_PATHS = new Set(["", "health", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
+const GET_PATHS = new Set(["", "health", "version", "picture", "me", "feed/odin", "wrist", "report", "ledger"]);
 const POST_PATHS = new Set(["sweep", "emcon", "ack", "engagements", "decisions", "scan", "battery", "quarantine", "clock", "reset"]);
 
 function methodNotAllowed(allow: "GET" | "POST"): Response {
   return Response.json({ ok: false, error: "Method not allowed." }, { status: 405, headers: { "cache-control": "no-store", allow } });
 }
+
+/**
+ * Version of the HTTP contract. Bumped only when a route, field or status changes meaning.
+ * The Worker sends it as `x-eon-api-version` on every API answer; `GET /api/eon/version` lists the routes.
+ */
+export const API_VERSION = "1";
+
+/** Paths retired in earlier API versions, and where clients go now. Listed by `GET /api/eon/version`. */
+export const RETIRED_PATHS = [{ path: "/health", retiredIn: "1", use: "/api/eon/health" }] as const;
 
 /** Actions a client can POST. The live clock's tick is not one of them. */
 type ClientAction = Exclude<Action, { op: "tick" }>;
@@ -175,6 +184,18 @@ export async function handleEonRequest(request: Request, splat: string, exercise
       if (path === "picture") {
         const r = cleared(role(url.searchParams.get("role")));
         return json({ ...(await exercise.read((eon) => eon.picture(r))), viewer: person, clearance });
+      }
+      if (path === "version") {
+        // Schema-versioned API: clients check `api` before they rely on a route. Route lists come from the same sets the router uses.
+        return json({
+          ok: true,
+          product: "E(O)N™ MIL",
+          api: { version: API_VERSION, schema: `eon-mil-api/${API_VERSION}`, prefix: "/api/eon" },
+          routes: { GET: [...GET_PATHS].sort(), POST: [...POST_PATHS].sort() },
+          limits: { postBodyBytes: MAX_BODY_BYTES },
+          retired: RETIRED_PATHS,
+          ledger: { algorithm: "SHA-256 over canonical JSON, Ed25519 over 'E(O)N-LEDGER-V1' + newline + hash" },
+        });
       }
       if (path === "me") {
         // Who the Worker verified and what clearance it gave them. Null in local runs, where no one is named.
