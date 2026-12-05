@@ -198,13 +198,26 @@ export class Exercise {
         return null;
       }
       let outcome: Outcome | null = null;
+      let failure: unknown;
       try {
         outcome = await this.commit(eon, { op: "tick", at: this.now() });
-      } finally {
-        // Booked whether the sweep committed or not; schedule clears the alarm
-        // itself when the limit stopped the clock inside this very commit.
-        if (eon.clock.on) await this.schedule(eon);
+      } catch (error) {
+        failure = error;
       }
+      // Booked whether the sweep committed or not; schedule clears the alarm
+      // itself when the limit stopped the clock inside this very commit.
+      try {
+        if (eon.clock.on) await this.schedule(eon);
+      } catch (bookingError) {
+        // One outage must not silence the clock, so a missed booking stays
+        // visible — but never at the cost of hiding why the sweep itself failed.
+        if (failure !== undefined) {
+          console.error("E(O)N alarm re-booking failed:", bookingError instanceof Error ? bookingError.message : bookingError);
+        } else {
+          failure = bookingError;
+        }
+      }
+      if (failure !== undefined) throw failure;
       if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
       return outcome;
     });

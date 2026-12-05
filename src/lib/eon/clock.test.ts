@@ -129,6 +129,54 @@ test("a tick whose storage write fails still books the next alarm", async () => 
   assert.equal(errors.length >= 1 || errors.length === 0, true);
 });
 
+test("a failed alarm re-booking never hides why the sweep itself failed", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  const store = exercise["store"] as MemoryStore;
+  const append = store.append.bind(store);
+  let failAppend = true;
+  store.append = async (seq, action) => {
+    if (failAppend) {
+      failAppend = false;
+      throw new Error("storage unavailable");
+    }
+    return append(seq, action);
+  };
+  // The outage hits the sweep and the re-booking in the same tick.
+  const set = scheduler.set.bind(scheduler);
+  let failSet = true;
+  scheduler.set = async (at) => {
+    if (failSet) {
+      failSet = false;
+      throw new Error("alarm booking lost");
+    }
+    return set(at);
+  };
+  await assert.rejects(
+    exercise.tick(),
+    /storage unavailable/,
+    "the sweep failure is reported, not the later booking failure",
+  );
+});
+
+test("a failed re-booking alone still rejects the tick, so the platform retries the alarm", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  const set = scheduler.set.bind(scheduler);
+  let failSet = true;
+  scheduler.set = async (at) => {
+    if (failSet) {
+      failSet = false;
+      throw new Error("alarm booking lost");
+    }
+    return set(at);
+  };
+  await assert.rejects(exercise.tick(), /alarm booking lost/);
+  // That tick still swept (it was committed); the retried alarm sweeps once more.
+  await exercise.tick();
+  assert.equal(await exercise.read((eon) => eon.tick), 2);
+});
+
 test("HTTP: POST /clock validates its body; the Durable Object's alarm drives the clock", async () => {
   const { exercise } = setup();
   const post = (body: unknown) => handleEonRequest(new Request("http://x/api/eon/clock", { method: "POST", body: JSON.stringify(body) }), "clock", exercise);
