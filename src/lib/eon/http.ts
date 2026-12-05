@@ -185,7 +185,10 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     }
     if (request.method !== "POST") return json({ ok: false, error: "Not found." }, 404);
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    // A missing body reads as {}; a parsed non-object (null, a number, an array) is a bad request, not a crash.
+    const parsedBody: unknown = await request.json().catch(() => ({}));
+    const body: Record<string, unknown> =
+      parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody) ? (parsedBody as Record<string, unknown>) : {};
     const parsed = parseAction(path, body);
     if (!parsed) return json({ ok: false, error: "Not found." }, 404);
     cleared(parsed.role);
