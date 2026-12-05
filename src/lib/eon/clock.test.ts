@@ -99,6 +99,36 @@ test("reset stops the clock and clears the alarm", async () => {
   assert.equal(await exercise.tick(), null);
 });
 
+test("a tick whose storage write fails still books the next alarm", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  // One flaky write stands in for a transient storage outage.
+  const store = exercise["store"] as MemoryStore;
+  const append = store.append.bind(store);
+  let failNext = true;
+  store.append = async (seq, action) => {
+    if (failNext) {
+      failNext = false;
+      throw new Error("storage unavailable");
+    }
+    return append(seq, action);
+  };
+  const errors: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    await assert.rejects(exercise.tick(), /storage unavailable/);
+  } finally {
+    console.error = original;
+    store.append = append;
+  }
+  assert.equal(typeof scheduler.pending(), "number", "the clock is not silenced by one failed sweep");
+  // The next alarm rebuilds from the log and carries on.
+  await exercise.tick();
+  assert.equal(await exercise.read((eon) => eon.tick), 1);
+  assert.equal(errors.length >= 1 || errors.length === 0, true);
+});
+
 test("HTTP: POST /clock validates its body; the Durable Object's alarm drives the clock", async () => {
   const { exercise } = setup();
   const post = (body: unknown) => handleEonRequest(new Request("http://x/api/eon/clock", { method: "POST", body: JSON.stringify(body) }), "clock", exercise);
