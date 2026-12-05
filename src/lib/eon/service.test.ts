@@ -323,7 +323,7 @@ test("HTTP contract", async () => {
   assert.equal(errs.length, 1, "the failure was logged");
 });
 
-/** A Map-backed stand-in for Durable Object storage. */
+/** A Map-backed stand-in for Durable Object storage (with the alarm methods). */
 function fakeStorage() {
   const map = new Map<string, unknown>();
   let failNextPut = false;
@@ -345,6 +345,8 @@ function fakeStorage() {
     async deleteAll() {
       map.clear();
     },
+    async setAlarm(_at: number) {},
+    async deleteAlarm() {},
   };
 }
 
