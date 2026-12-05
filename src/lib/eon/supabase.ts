@@ -83,9 +83,15 @@ export class EonDb {
  * A failed lookup keeps the last good list (or none) and never widens access.
  * Requests that arrive while one lookup runs share it instead of piling on.
  */
+/** How long after a failed lookup before the next one is attempted. */
+const RETRY_MS = 5_000;
+
 export class TeamLeadCache {
   private leads: string[] | null = null;
+  /** Time the last lookup completed, success or failure. */
   private at = 0;
+  /** False until the first lookup completes; time zero is a real timestamp. */
+  private settled = false;
   /** The lookup currently running, if any; concurrent callers await the same promise. */
   private inflight: Promise<void> | null = null;
   private readonly ttlMs: number;
@@ -95,7 +101,9 @@ export class TeamLeadCache {
   }
 
   async get(db: EonDb, now = Date.now()): Promise<string[]> {
-    if (this.leads && now - this.at < this.ttlMs) return this.leads;
+    // A good roster is served for the TTL; after a failure only a short retry
+    // pause passes before the next attempt, either way.
+    if (this.settled && now - this.at < (this.leads ? this.ttlMs : RETRY_MS)) return this.leads ?? [];
     if (!this.inflight) {
       this.inflight = db
         .teamLeads()
@@ -104,11 +112,13 @@ export class TeamLeadCache {
           this.at = now;
         })
         .catch(() => {
-          // Keep serving the last good roster; retry after a short pause.
-          this.at = now - this.ttlMs + 5_000;
+          // Keep serving the last good roster (or none); pause either way so an
+          // outage cannot turn every request into another hung Supabase call.
+          this.at = now;
         })
         .finally(() => {
           this.inflight = null;
+          this.settled = true;
         });
     }
     await this.inflight;
