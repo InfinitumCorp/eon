@@ -56,7 +56,8 @@ export class EonDb {
     // PostgREST picks the schema from these; the `eon` schema must be exposed in the project's API settings.
     headers.set("accept-profile", "eon");
     headers.set("content-profile", "eon");
-    const res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers });
+    // Bounded like every other outbound call: no redirect, ten seconds, then an error the caller can catch.
+    const res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`Supabase ${init.method ?? "GET"} ${path.split("?")[0]} failed: ${res.status}`);
     return res;
   }
@@ -80,10 +81,13 @@ export class EonDb {
 /**
  * Team-lead roster cached for a minute so every request does not hit Supabase.
  * A failed lookup keeps the last good list (or none) and never widens access.
+ * Requests that arrive while one lookup runs share it instead of piling on.
  */
 export class TeamLeadCache {
   private leads: string[] | null = null;
   private at = 0;
+  /** The lookup currently running, if any; concurrent callers await the same promise. */
+  private inflight: Promise<void> | null = null;
   private readonly ttlMs: number;
 
   constructor(ttlMs = 60_000) {
@@ -92,13 +96,22 @@ export class TeamLeadCache {
 
   async get(db: EonDb, now = Date.now()): Promise<string[]> {
     if (this.leads && now - this.at < this.ttlMs) return this.leads;
-    try {
-      this.leads = await db.teamLeads();
-      this.at = now;
-    } catch {
-      // Keep serving the last good roster; retry on the next request after a short pause.
-      this.at = now - this.ttlMs + 5_000;
+    if (!this.inflight) {
+      this.inflight = db
+        .teamLeads()
+        .then((leads) => {
+          this.leads = leads;
+          this.at = now;
+        })
+        .catch(() => {
+          // Keep serving the last good roster; retry after a short pause.
+          this.at = now - this.ttlMs + 5_000;
+        })
+        .finally(() => {
+          this.inflight = null;
+        });
     }
+    await this.inflight;
     return this.leads ?? [];
   }
 }

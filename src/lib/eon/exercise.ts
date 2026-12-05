@@ -187,6 +187,8 @@ export class Exercise {
   /**
    * The scheduler fired: if the clock is still on, sweep once and book the next
    * tick. Safe to call when it is off (a late alarm after a stop does nothing).
+   * A tick whose storage write fails still books the next tick, so one outage
+   * cannot silence the clock; the next alarm rebuilds from the log and retries.
    */
   tick(): Promise<Outcome | null> {
     return this.serial(async () => {
@@ -195,8 +197,14 @@ export class Exercise {
         await this.scheduler?.clear();
         return null;
       }
-      const outcome = await this.commit(eon, { op: "tick", at: this.now() });
-      await this.schedule(eon);
+      let outcome: Outcome | null = null;
+      try {
+        outcome = await this.commit(eon, { op: "tick", at: this.now() });
+      } finally {
+        // Booked whether the sweep committed or not; schedule clears the alarm
+        // itself when the limit stopped the clock inside this very commit.
+        if (eon.clock.on) await this.schedule(eon);
+      }
       if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
       return outcome;
     });
