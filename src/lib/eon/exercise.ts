@@ -288,7 +288,14 @@ export class Exercise {
         const ending = await this.ready();
         if (this.seq > 0) await this.archiveRun(ending, "reset", action.by ?? null);
         await this.store.clear();
-        await this.scheduler?.clear();
+        try {
+          await this.scheduler?.clear();
+        } catch (error) {
+          // Storage took the reset, so the reset stands: the old picture must not
+          // survive in memory against an emptied log. A stale alarm self-heals —
+          // the next fire finds the clock off, clears the booking and stops.
+          console.error("E(O)N alarm clear after reset failed:", error instanceof Error ? error.message : error);
+        }
         this.eon = await Eon.create(this.seed, this.geo);
         this.seq = 0;
         this.replayed = 0;

@@ -99,6 +99,39 @@ test("reset stops the clock and clears the alarm", async () => {
   assert.equal(await exercise.tick(), null);
 });
 
+test("a failed alarm clear after reset does not abort the reset or corrupt the log", async () => {
+  const { store, scheduler, exercise } = setup();
+  await exercise.act({ op: "sweep", role: "operator" });
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  // Storage took the reset; clearing the alarm booking is what fails.
+  const clear = scheduler.clear.bind(scheduler);
+  let failClear = true;
+  scheduler.clear = async () => {
+    if (failClear) {
+      failClear = false;
+      throw new Error("alarm storage unavailable");
+    }
+    return clear();
+  };
+  const errors: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    const r = await exercise.act({ op: "reset", role: "teamlead" });
+    assert.equal(r.status, 200, "the reset stands when only the alarm clear failed");
+  } finally {
+    console.error = original;
+    scheduler.clear = clear;
+  }
+  assert.ok(errors.length >= 1, "the failed clear was logged");
+  assert.equal(await exercise.read((eon) => eon.tick), 0, "memory matches the emptied log");
+  const again = new Exercise(store, 7, fakeScheduler());
+  assert.equal(await again.read((eon) => eon.tick), 0, "a replay of the emptied log starts at tick 0");
+  // The exercise carries on from the reset.
+  await exercise.act({ op: "sweep", role: "operator" });
+  assert.equal(await exercise.read((eon) => eon.tick), 1);
+});
+
 test("a tick whose storage write fails still books the next alarm", async () => {
   const { scheduler, exercise } = setup();
   await exercise.act({ op: "clock", role: "teamlead", on: true });
