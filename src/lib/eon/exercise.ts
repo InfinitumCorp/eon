@@ -2,6 +2,7 @@ import { DISABLED_GEO, type GeoRouting } from "./geo-routing.ts";
 import { Eon } from "./service.ts";
 import { EXERCISE } from "./scenario.ts";
 import type { RunRecord } from "./supabase.ts";
+import { SealedActionStore } from "./inf512.ts";
 import type { EngagementMethod, Profile, Role, ScanMode } from "./types.ts";
 
 /**
@@ -128,6 +129,37 @@ export interface DurableStorageLike {
 }
 
 const key = (seq: number) => `a:${String(seq).padStart(9, "0")}`;
+
+/**
+ * An ActionStore whose entries are sealed with inf512-v1 (512-bit key material,
+ * AES-256-GCM) before they touch storage. With a master key, every log entry is
+ * an INF5 envelope and legacy plaintext entries migrate on first read; without
+ * one, writes stay plaintext exactly as before. The record format lives in
+ * inf512.ts; this adapter keeps the ActionStore contract.
+ */
+export class SealedStore implements ActionStore {
+  private readonly sealed: SealedActionStore;
+  constructor(
+    /** Raw record storage: Durable Object storage, or a Map stand-in in tests. */
+    storage: {
+      list<T>(options: { prefix: string }): Promise<Map<string, T>>;
+      put<T>(key: string, value: T): Promise<void>;
+      deleteAll(): Promise<void>;
+    },
+    master: Uint8Array<ArrayBuffer> | null,
+  ) {
+    this.sealed = new SealedActionStore(storage, master);
+  }
+  load(): Promise<Action[]> {
+    return this.sealed.load();
+  }
+  append(seq: number, action: Action) {
+    return this.sealed.append(seq, action);
+  }
+  clear() {
+    return this.sealed.clear();
+  }
+}
 
 export class DurableStore implements ActionStore {
   private readonly storage: DurableStorageLike;
