@@ -6,18 +6,25 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test src/lib/eon/service.test.ts src/lib/eon/access.test.ts src/lib/eon/integrity.test.ts src/lib/eon/clock.test.ts src/lib/eon/supabase.test.ts src/lib/eon/ledger.test.ts src/lib/eon/geo.test.ts src/lib/eon/inf512.test.ts src/assurance/assurance.test.ts handoff/handoff.test.ts src/labyrinth/labyrinth.test.ts",
+    "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "node --experimental-strip-types --no-warnings scripts/lint.ts",
+    "test": "node --experimental-strip-types --test src/lib/eon/service.test.ts src/lib/eon/access.test.ts src/lib/eon/integrity.test.ts src/lib/eon/clock.test.ts src/lib/eon/supabase.test.ts src/lib/eon/ledger.test.ts src/lib/eon/ledger-hardening.test.ts src/lib/eon/exercise.test.ts src/lib/eon/geo.test.ts src/lib/eon/inf512.test.ts src/lib/eon/cumulus-id.test.ts src/lib/eon/worker-auth.test.ts src/lib/eon/worker-limits.test.ts src/lib/eon/csp.test.ts src/lib/eon/rate-limit.test.ts src/lib/eon/request-id.test.ts src/lib/eon/http.test.ts src/lib/eon/report-markdown.test.ts src/lib/eon/outbound.test.ts src/lib/eon/migrations.test.ts handoff/handoff.test.ts src/labyrinth/labyrinth.test.ts src/labyrinth/typecheck-coverage.test.ts src/assurance/assurance.test.ts src/assurance/advisory.test.ts src/assurance/registry.test.ts",
     "calibrate": "node --experimental-strip-types scripts/seeds.ts",
     "dev": "node --experimental-strip-types scripts/serve.ts",
     "deploy": "npx wrangler deploy",
     "handoff": "node --experimental-strip-types --no-warnings scripts/handoff.ts",
-    "typecheck:labyrinth": "tsc --noEmit --strict --skipLibCheck --target ES2023 --module NodeNext --moduleResolution NodeNext --allowImportingTsExtensions src/labyrinth/index.ts src/labyrinth/client.ts src/labyrinth/proxy.ts",
+    "typecheck:labyrinth": "tsc --noEmit --strict --skipLibCheck --target ES2023 --module NodeNext --moduleResolution NodeNext --allowImportingTsExtensions src/labyrinth/client.ts src/labyrinth/index.ts src/labyrinth/proxy.ts src/labyrinth/labyrinth.test.ts src/labyrinth/typecheck-coverage.test.ts",
     "assurance:ai": "node --experimental-strip-types scripts/assurance-ai.ts",
     "fetch-geo": "node --experimental-strip-types scripts/fetch-geo.ts",
     "geo-routing": "node --experimental-strip-types scripts/geo-routing.ts"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "^5.9.0",
-    "@types/node": "^22.0.0"
+    "wrangler": "^4.170.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

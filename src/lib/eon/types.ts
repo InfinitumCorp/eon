@@ -233,6 +233,18 @@ export interface Picture {
   clearance?: Role | null;
 }
 
+/** Operational counts for `GET /api/eon/metrics`. Counts only. */
+export interface Metrics {
+  exercise: string;
+  tick: number;
+  clockOn: boolean;
+  ledgerLength: number;
+  alerts: { total: number; open: number };
+  engagements: { total: number; requested: number; ordered: number; effective: number; intercepted: number; rejected: number };
+  units: { total: number; quarantined: number };
+  fixes: number;
+}
+
 /** The nearest live hostile drone as seen from one wearer. */
 export interface WristThreat {
   track: string;

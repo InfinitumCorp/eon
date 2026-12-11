@@ -113,7 +113,7 @@ function parseCidr(buf: Uint8Array): Cidr | null {
   // `as Uint8Array | null` keeps the declared type: the write happens inside a
   // callback, which TS's control-flow analysis does not track.
   let ip = null as Uint8Array | null;
-  let prefix: number | null = null;
+  let prefix = null as number | null;
   readMessage(buf, (field, wire, value) => {
     if (field === 1 && wire === 2) ip = Uint8Array.from(asBytes(value));
     else if (field === 2 && wire === 0 && typeof value === "number") prefix = value;

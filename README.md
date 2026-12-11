@@ -22,7 +22,7 @@ Product page: https://infinitum-corporation.vercel.app/products/eon
 | Capability | In the exercise |
 |---|---|
 | Electronic support | Each wearer senses synthetic emitters with a log-distance path-loss model, takes a bearing (3° σ) and classifies the signal with an on-device nearest-centroid classifier. |
-| Cooperative geolocation | Bearings shared by two or more wearers are fused by range-weighted least squares. Each fix carries a 95% error radius; over 100 seeds, 96% of true positions fall inside it (`npm run calibrate`). |
+| Cooperative geolocation | Bearings shared by two or more wearers are fused by range-weighted least squares. Each fix carries a 95% error radius; over 100 seeds (5,100 fixes), 97.3% of true positions fall inside it (`npm run calibrate`, measured 3 Dec 2026). |
 | Electronic protection | In-band noise rise is measured on every path of the ÆTHER™ MIL team link. Under jamming a wearer hops to the clearest usable path, then returns to primary once it is clear. |
 | Resilient navigation | GNSS is checked against inertial. A spoofed fix is caught and the wearer holds position on inertial. |
 | Signature control | Normal, reduced and silent EMCON profiles. Each wearer shows how far away their own emissions can be picked up. Silent wearers hold detections and release them when they speak again. |
@@ -31,8 +31,8 @@ Product page: https://infinitum-corporation.vercel.app/products/eon
 | Power management | Battery and endurance per wearer. Below 25% a wearer drops to economy scan (half the revisit, less drain); a battery swap restores wide scan. |
 | Wrist display | Each wearer gets a watch-sized page at `/wrist?unit=eon-1`: a north-up arrow and range to the nearest live hostile drone (located, heard in the last tick, airframe not yet defeated) with its error radius, the newest open alert with one-tap acknowledge, and link, nav and battery. It refreshes every 3 s. |
 | Device integrity | Each wearer's device checks itself every tick for a rooted or jailbroken OS, a debugger attached to the app, a hooking framework in the app, and an emulated environment. Only the outcome leaves the device: pass or fail per check and one 0–100 health score (root −40, hooking −35, emulator −30, debugger −25; healthy ≥ 90, degraded 60–89, compromised < 60). Each new failure raises an alert to that wearer and the team with a recommendation. The team lead can quarantine a device, which withholds its reports from the shared picture; the after-action report counts every tick a compromised device's reports still flowed. In the exercise the signals are scripted (ASH 1-2 has a debug session at ticks 2–3; ASH 1-4 is hooked and rooted from tick 5); on fielded hardware the same checks would read the OS's own attestation. |
-| ODIN°™ feed | `GET /api/eon/feed/odin` publishes every located emitter as an ODIN track (`id, name, source, note, grid, confidence, classification`) and as a Lattice entity, the two shapes ODIN already uses. Read-only: ODIN pulls; E(O)N never writes into ODIN. Only emitter fixes leave the team: wearer positions, device health, EMCON and engagements awaiting a decision stay inside. Grids are in the QUIETFIELD frame (metres); no mapping to ODIN's range grid is assumed. The feed cites the ledger head and tick it reflects. ODIN°™ is not deployed yet, so nothing pulls it today; it would use a Cloudflare Access service token. |
-| Checkable ledger | The team lead downloads the signed ledger from the console (Download ledger). The file carries the Ed25519 public key, so anyone can check it without E(O)N: `node --experimental-strip-types scripts/verify-ledger.ts eon-ledger-tick-12.json` checks every entry's sequence, hash chain, SHA-256 hash and signature, and that the stated head is the last hash. Any edited, removed or cut-off entry is reported by number. The key belongs to the running instance: a restart replays the log and re-signs it with a new key, and the hash chain stays the same. |
+| ODIN°™ feed | `GET /api/eon/feed/odin` publishes every located emitter as an ODIN track (`id, name, source, note, grid, confidence, classification`) and as a Lattice entity, the two shapes ODIN already uses. Read-only: ODIN pulls; E(O)N never writes into ODIN. Only emitter fixes leave the team: wearer positions, device health, EMCON and engagements awaiting a decision stay inside. Grids are in the QUIETFIELD frame (metres); no mapping to ODIN's range grid is assumed. The feed cites the ledger head and tick it reflects. ODIN°™ is not deployed yet, so nothing pulls it today; it would sign in with a Cumulus ID access token for a service client (no such client is issued yet). |
+| Checkable ledger | The team lead downloads the signed ledger from the console (Download ledger). The file carries the Ed25519 public key, so anyone can check it without E(O)N: `node --experimental-strip-types scripts/verify-ledger.ts eon-ledger-tick-12.json` checks every entry's sequence, hash chain, SHA-256 hash and signature, and that the stated head is the last hash. Any edited, removed or cut-off entry is reported by number. Without a pin, the check only proves the file agrees with the key inside it. Add `--public-key <hex>` with the key the exercise published to prove which instance signed it. The key belongs to the running instance unless `EON_LEDGER_SEED` is set: a restart replays the log and re-signs it with a new key, and the hash chain stays the same. With `EON_LEDGER_SEED` (a Worker secret, 32 random bytes in base64, `wrangler secret put`) the key is derived from the seed, so the same public key signs across restarts and a pinned key keeps verifying. `GET /api/eon/health` and `/api/eon/ledger` report `signer: stable` or `signer: ephemeral`. |
 | Live clock | The team lead starts and stops a clock that sweeps the exercise every 30 s on its own, using a Durable Object alarm, so the picture moves without anyone pressing Sweep. Every viewer's console refreshes within 5 s. Start, stop and each clocked tick are on the ledger, replay to the same state after a restart, and the clock stops itself after 40 ticks (20 minutes) with an alert, so a forgotten exercise cannot run for ever. Reset stops it. |
 | After-action report | Exercise control scores the shared picture against ground truth: detection latency, classification, fix accuracy against the stated ellipse, link availability, drone warnings, engagement outcomes, friendly engagements and spoof detection time, plus lessons. |
 
@@ -50,9 +50,11 @@ Product page: https://infinitum-corporation.vercel.app/products/eon
 
 ## Roles
 
-Roles are locked to sign-ins. With Cloudflare Access on, only the emails in `TEAM_LEADS` (`wrangler.toml`, comma-separated, case-insensitive) are cleared as team lead; everyone else who signs in is an operator. The Worker passes the clearance to the exercise in an `x-eon-clearance` header it always strips from client requests, and the API refuses any team-lead request (picture, ledger, report, EMCON, orders, reset) from someone not cleared, with a 403. The console hides the Team lead toggle for operators. With Access on and `TEAM_LEADS` empty, no one is team lead. Local runs have no Access, so any role goes.
+Roles are locked to sign-ins. Only the emails in `TEAM_LEADS` (`wrangler.toml`, comma-separated, case-insensitive), or active rows in `eon.team_leads`, are cleared as team lead, and only when the realm has verified the email. Everyone else who signs in is an operator. The Worker passes the clearance to the exercise in an `x-eon-clearance` header it always strips from client requests, and the API refuses any team-lead request (picture, ledger, report, EMCON, orders, reset) from someone not cleared, with a 403. The console hides the Team lead toggle for operators. With `TEAM_LEADS` empty, no one is team lead. Local runs have no realm, so any role goes.
 
-Who acts comes from Cloudflare Access: the Worker verifies the Access token (RS256 signature against the team's published keys, issuer, audience, expiry) on every request and refuses the request if it does not check out. The verified email is kept with each action in the log and written as `by` on every ledger entry a person caused, and engagements record who requested and who ordered or rejected them. The Worker strips any `x-eon-person` header a client sends, so no one can name themselves. Local runs have no Access and name no one.
+**Sign-in is Cumulus ID only.** Every `/api/eon/*` and `/api/assurance/*` request needs `Authorization: Bearer <Cumulus ID access token>`. The Worker verifies it itself (`src/lib/eon/cumulus-id.ts`): ES256 against the realm's published keys (`CUMULUS_ID_ISSUER`/protocol/openid-connect/certs), with the issuer, the audience (`CUMULUS_ID_AUDIENCE`), expiry and not-before checked and any other algorithm refused. No request without a valid token is served (401). A deployment on Cloudflare with no realm configured refuses to serve data at all (503); Cloudflare Access alone is no longer a sign-in for this product. The pages (`/`, `/wrist`, `/assurance`) are shells with no exercise data and stay public. The Labyrinth relay (`/api/labyrinth`) keeps its own Cumulus ID repository bearer.
+
+The verified email is kept with each action in the log and written as `by` on every ledger entry a person caused, and engagements record who requested and who ordered or rejected them. A person without a verified email is named `cid:<subject>` and is an operator. The Worker strips any `x-eon-person` header a client sends, and the `Authorization` header never reaches the Durable Object, so no one can name themselves. Local runs name no one.
 
 - **Operator**: sweep, acknowledge alerts, set scan mode, swap batteries, request engagements. Sees the ledger status, not its entries.
 - **Team lead**: everything above, plus EMCON, ordering or rejecting engagements, quarantining a device, the ledger and the after-action report.
@@ -61,12 +63,16 @@ Who acts comes from Cloudflare Access: the Worker verifies the Access token (RS2
 
 | Method | Path | Body or query |
 |---|---|---|
-| GET | `/api/eon/health` | — |
+| GET | `/api/eon/health` | — (answers 503 when the ledger fails verification) |
 | GET | `/api/eon/picture` | `?role=operator\|teamlead` |
 | GET | `/api/eon/wrist` | `?unit=eon-1` (one wearer's wrist view) |
 | GET | `/api/eon/feed/odin` | — (read-only feed for ODIN°™) |
-| GET | `/api/eon/ledger` | `?role=teamlead`. Entries, head and the Ed25519 public key to check them with |
-| GET | `/api/eon/report` | `?role=teamlead` |
+| GET | `/api/eon/me` | — (the verified viewer and the clearance the Worker gave) |
+| GET | `/api/eon/metrics` | — (operational counts: tick, clock, ledger length, alerts, engagements by status, quarantined units; no positions, detections or ledger text) |
+| GET | `/api/eon/version` | — (API version, route lists, body limit and retired paths) |
+| GET | `/api/eon/ledger` | `?role=teamlead`. Entries, head and the Ed25519 public key to check them with. Add `since=n&limit=m` (limit 1–500) for one page of entries from entry n; the page carries `nextSince` and `complete`, and the whole chain is still verified |
+| GET | `/api/eon/ledger/head` | `?role=teamlead`. Length, head hash, public key and verify status, with no entries. Answers 503 when the chain does not verify |
+| GET | `/api/eon/report` | `?role=teamlead`. Add `format=md` for the after-action report as a Markdown download (default `format=json`) |
 | POST | `/api/eon/sweep` | `{ role }` |
 | POST | `/api/eon/emcon` | `{ role, unitId, profile: normal\|reduced\|silent }` (team lead) |
 | POST | `/api/eon/scan` | `{ role, unitId, mode: wide\|economy }` |
@@ -77,6 +83,8 @@ Who acts comes from Cloudflare Access: the Worker verifies the Access token (RS2
 | POST | `/api/eon/quarantine` | `{ role, unitId, on: true\|false }` (team lead) |
 | POST | `/api/eon/clock` | `{ role, on: true\|false }` (team lead) |
 | POST | `/api/eon/reset` | `{ role }` (team lead) |
+
+A POST may send an `Idempotency-Key` header (8 to 64 letters, digits, `.`, `_`, `-`). A retry with the same key and the same body gets the first answer back with `idempotent-replayed: true` and does not run the action again; the same key with a different body answers 422. Answers are kept for 10 minutes, up to 500 per exercise, and only answers below 500 are kept. The memory is per running exercise instance; the ledger stays the record. POST bodies are JSON objects of at most 8 KB; a larger body answers 413, a body that is not a JSON object answers 400. Past the request limits described under Cloudflare, any API route answers 429 with `Retry-After`. A known path with the other method answers 405 with an `Allow` header naming the method it takes; an unknown path answers 404. `HEAD` on a GET route answers the same status as `GET` with no body, so uptime probes see the real answer.
 
 The console is served at `/` and the wrist display at `/wrist`.
 
@@ -91,7 +99,7 @@ nothing else changes. See [SECURITY-ENCRYPTION.md](SECURITY-ENCRYPTION.md).
 
 ## Run it
 
-Node 22.18 or later. There are no dependencies.
+Node 22.18 or later. The Worker and its tests have no runtime dependencies; TypeScript and wrangler are dev dependencies, used for the type check and the dry-run bundle.
 
 ```bash
 npm test
@@ -143,7 +151,7 @@ src/lib/eon/service.ts     The exercise: sense, protect, conceal, share, counter
 src/lib/eon/ledger.ts      Private Ed25519-signed SHA-256 hash chain
 src/lib/eon/http.ts        HTTP contract: parses requests into actions
 src/lib/eon/exercise.ts    Action log, replay and the shared exercise session
-src/lib/eon/access.ts      Cloudflare Access token verification (who is acting)
+src/lib/eon/access.ts      Cloudflare Access token verification, for the Labyrinth relay only (not the exercise API)
 src/lib/eon/integrity.ts   On-device integrity checks, weights, recommendations, health score
 src/lib/eon/geo.ts         v2fly GeoIPList / GeoSiteList reader and lookups
 src/lib/eon/geo-routing.ts Cyber geo routing, gated by INFINITUM_GEO_ENABLED
@@ -169,8 +177,9 @@ State lives in one Durable Object (`EonExercise`), so every viewer sees the same
 
 - Project name: `eon`
 - Production URL: https://eon.infinitumcorp.workers.dev (account subdomain `infinitumcorp`)
-- Access: Cloudflare Access protects every Worker on the account (production and previews) with the "Cloudflare account" policy, so only members of the Cloudflare account can sign in. Add people under Manage Account → Members, or change the policy in Zero Trust.
-- Identity: `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.toml` turn on Access token checks (`src/lib/eon/access.ts`). `TEAM_LEADS` lists who may act as team lead; edit it and redeploy to change who leads. If the Access application is recreated, update `ACCESS_AUD` to its new audience tag.
+- Sign-in: Cumulus ID (`CUMULUS_ID_ISSUER` = `https://id.cumuluscloud.app/realms/cumulus`). Set `CUMULUS_ID_AUDIENCE` to this product's client id in that realm (`wrangler.toml` var; it is not a secret). Until it is set, the deployed Worker refuses requests with 503. This is deliberate: the deploy must not fall back to an open or Access-only sign-in.
+- Legacy: `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` still turn on Cloudflare Access token checks, but only for the Labyrinth relay. They are not a sign-in for the exercise API. Retire them once the Labyrinth route is on Cumulus ID too.
+- `TEAM_LEADS` lists who may act as team lead; edit it and redeploy to change who leads.
 - Config: `wrangler.toml`
 - Worker entry: `src/worker.ts`
 - Durable Object: `EonExercise` (binding `EXERCISE`, SQLite-backed, migration `v1`)
@@ -181,6 +190,8 @@ npx wrangler deploy
 ```
 
 The Worker runs without secrets. `SUPABASE_SERVICE_ROLE_KEY` (below) is optional and goes in as a Worker secret. Do not commit tokens.
+
+**Limits and headers.** `/api/*` answers 429 with `Retry-After` past 600 requests a minute per client address (counted before any token is checked), 240 reads a minute per signed-in person and 60 writes a minute per person. The counts live in each Worker isolate, so production also needs a Cloudflare Rate Limiting rule on `/api/*` (see RELEASE-NOTES.md). Every API answer carries `content-security-policy: default-src 'none'`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `cross-origin-resource-policy: same-origin` and `referrer-policy: no-referrer`.
 
 ## Supabase
 

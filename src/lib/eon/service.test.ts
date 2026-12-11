@@ -5,6 +5,7 @@ import { classify, distance, intersectBearings } from "./rf.ts";
 import { type Action, DurableStore, Exercise, MemoryStore } from "./exercise.ts";
 import { Eon } from "./service.ts";
 import worker, { EonExercise } from "../../worker.ts";
+import { cidEnv, cidToken, testRealm } from "./cid-test-realm.ts";
 
 async function run(ticks: number, seed = 7) {
   const eon = await Eon.create(seed);
@@ -345,7 +346,7 @@ function fakeStorage() {
     async deleteAll() {
       map.clear();
     },
-    async setAlarm(_at: number) {},
+    async setAlarm(_ms: number) {},
     async deleteAlarm() {},
   };
 }
@@ -424,7 +425,9 @@ test("the Worker routes the API to one Durable Object and serves the console", a
   const storage = fakeStorage();
   const object = new EonExercise({ storage });
   const names: string[] = [];
+  const realm = await testRealm("route-1");
   const env = {
+    ...cidEnv(realm),
     EXERCISE: {
       idFromName: (name: string) => {
         names.push(name);
@@ -433,9 +436,10 @@ test("the Worker routes the API to one Durable Object and serves the console", a
       get: () => ({ fetch: (r: Request) => object.fetch(r) }),
     },
   };
-  const sweep = await worker.fetch(new Request("http://x/api/eon/sweep", { method: "POST", body: JSON.stringify({ role: "operator" }) }), env);
+  const auth = { authorization: `Bearer ${await cidToken({ email: "op@example.com" }, realm)}` };
+  const sweep = await worker.fetch(new Request("http://x/api/eon/sweep", { method: "POST", headers: auth, body: JSON.stringify({ role: "operator" }) }), env);
   assert.equal(sweep.status, 200);
-  const health = await (await worker.fetch(new Request("http://x/health"), env)).json();
+  const health = await (await worker.fetch(new Request("http://x/api/eon/health", { headers: auth }), env)).json();
   assert.equal(health.tick, 1);
   assert.deepEqual([...new Set(names)], ["QUIETFIELD"]);
   assert.equal(storage.map.size, 1);
@@ -443,10 +447,10 @@ test("the Worker routes the API to one Durable Object and serves the console", a
   assert.match(page.headers.get("content-type")!, /text\/html/);
   const wristPage = await worker.fetch(new Request("http://x/wrist?unit=eon-2"), env);
   assert.match(await wristPage.text(), /wrist display/i);
-  const wrist = await (await worker.fetch(new Request("http://x/api/eon/wrist?unit=eon-2"), env)).json();
+  const wrist = await (await worker.fetch(new Request("http://x/api/eon/wrist?unit=eon-2", { headers: auth }), env)).json();
   assert.equal(wrist.data.unit.callsign, "ASH 1-2");
-  assert.equal((await worker.fetch(new Request("http://x/api/eon/wrist?unit=nope"), env)).status, 404);
-  assert.equal((await worker.fetch(new Request("http://x/api/eon/wrist"), env)).status, 400);
+  assert.equal((await worker.fetch(new Request("http://x/api/eon/wrist?unit=nope", { headers: auth }), env)).status, 404);
+  assert.equal((await worker.fetch(new Request("http://x/api/eon/wrist", { headers: auth }), env)).status, 400);
 });
 
 test("the ODIN feed carries every emitter fix in ODIN's track and Lattice entity shapes, and nothing about the team", async () => {

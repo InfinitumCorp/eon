@@ -7,7 +7,7 @@ Infinitum Corporation® · 12 November 2026
 - `/assurance`: responsive report-review workspace, accessible file input, status feedback and normalized JSON download.
 - `/api/assurance/catalog`: ten researched tools with pinned clone commits, licenses and adapter status.
 - `/api/assurance/normalize`: stateless ZAP™ JSON and Nuclei™ JSON-array import, 1 MiB request limit, 2,000 finding limit, deterministic deduplication, severity counts, and origin-only asset references.
-- Existing Cloudflare Access authentication runs before all new routes. There is no new auth bypass. Local development inherits the existing unauthenticated development mode; do not expose it as a public service.
+- Cumulus ID sign-in runs before all new routes: a valid Cumulus ID access token is required (401 without one, 503 when the realm is not configured on Cloudflare). Cloudflare Access is no longer the sign-in for these routes. There is no new auth bypass. Local development inherits the existing unauthenticated development mode; do not expose it as a public service.
 - `integrations/openclaw`: two optional OpenClaw™ tools for catalog inspection and supplied-report normalization, with no shell, network, filesystem or exercise-control capability.
 - `scripts/assurance-ai.ts`: explicit local Ollama™ advisory review of at most 100 normalized findings. It sends titles, source and severity only to loopback. It never downloads models or falls back to a hosted model.
 
@@ -34,7 +34,7 @@ The E(O)N™ wearable remains a thin client. Larger model inference and assessme
 
 ## Architecture
 
-The existing Worker serves a report-review UI behind its existing Access boundary. It receives only an explicitly uploaded report and returns normalized observations. Imported evidence cannot select a target, invoke a command, change a role or modify an exercise. Untrusted report text is rendered with `textContent`, never `innerHTML`.
+The existing Worker serves a report-review UI; the API behind it needs a Cumulus ID sign-in. It receives only an explicitly uploaded report and returns normalized observations. Imported evidence cannot select a target, invoke a command, change a role or modify an exercise. Untrusted report text is rendered with `textContent`, never `innerHTML`.
 
 Local AI is a separate process: user-selected normalized report → constrained projection → loopback Ollama™ → advisory text. It has no tool executor. Treat model output as an untrusted draft, not an authorization or a verified result. For the optional OpenClaw™ integration, use a dedicated agent with only the two assurance tools available; enabling this plugin does not disable unrelated tools on an existing agent.
 
