@@ -33,7 +33,7 @@ export async function proxyLabyrinthRequest(request: Request, endpoint: string |
   try {
     parsed = JSON.parse(text);
   } catch {
-    return fail(400, "Invalid command");
+    return fail(400, "Invalid JSON");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail(400, "Invalid command");
   // Defence in depth: only the commands the client sends are forwarded, so a made-up action never reaches the central service.

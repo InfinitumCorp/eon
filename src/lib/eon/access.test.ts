@@ -80,6 +80,32 @@ test("Access tokens: an unknown key id triggers one refetch, for key rotation", 
   assert.equal(fetches, 2);
 });
 
+test("the default certs fetch is bounded and forbids redirects", async () => {
+  // The fetcher under test lives in the module; drive it through a token whose
+  // key id is unknown so the forced refetch goes through the real default.
+  resetAccessCache();
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const original = globalThis.fetch;
+  (globalThis as { fetch: typeof fetch }).fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify({ keys: [] }), { status: 200 });
+  };
+  try {
+    const r = await verifyAccessJwt(await token({ email: "x@example.com" }), cfg);
+    assert.equal(r.ok, false);
+    assert.match((r as { error: string }).error, /Unknown Access signing key/);
+  } finally {
+    (globalThis as { fetch: typeof fetch }).fetch = original;
+    resetAccessCache();
+  }
+  assert.equal(calls.length >= 1, true);
+  for (const call of calls) {
+    assert.equal(call.url, `https://${TEAM}/cdn-cgi/access/certs`);
+    assert.ok(call.init?.signal instanceof AbortSignal, "the request carries a timeout signal");
+    assert.equal(call.init?.redirect, "error");
+  }
+});
+
 test("Access tokens: a token with a blank email or common name names no one", async () => {
   const blank = await verifyAccessJwt(await token({ email: "   " }), cfg, certs([signer.jwk]).fetcher);
   assert.deepEqual(blank, { ok: false, error: "Access token names no one." });

@@ -110,6 +110,8 @@ function decode(value: number | Uint8Array): string {
 const DOMAIN_TYPES: DomainMatch[] = ["plain", "regex", "domain", "full"];
 
 function parseCidr(buf: Uint8Array): Cidr | null {
+  // `as Uint8Array | null` keeps the declared type: the write happens inside a
+  // callback, which TS's control-flow analysis does not track.
   let ip = null as Uint8Array | null;
   let prefix = null as number | null;
   readMessage(buf, (field, wire, value) => {

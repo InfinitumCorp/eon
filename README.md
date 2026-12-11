@@ -90,6 +90,15 @@ The console is served at `/` and the wrist display at `/wrist`.
 
 ## Run it
 
+## Encryption at rest
+
+The exercise action log can be sealed with inf512-v1 (512-bit key material: AES-256-GCM over
+HKDF-SHA-512 subkeys of a 512-bit master). Set `INF512_MASTER_KEY` (`wrangler secret put`, 64
+bytes as 128 hex chars or base64); without it the log stays plaintext with one warning and
+nothing else changes. See [SECURITY-ENCRYPTION.md](SECURITY-ENCRYPTION.md).
+
+## Run it
+
 Node 22.18 or later. The Worker and its tests have no runtime dependencies; TypeScript and wrangler are dev dependencies, used for the type check and the dry-run bundle.
 
 ```bash
@@ -150,6 +159,8 @@ geo/geo.lock.json          Pinned v2fly URLs, tags and SHA-256
 scripts/fetch-geo.ts       Downloads the datasets and fails on a checksum mismatch
 scripts/geo-routing.ts     Saved geo-routing toggle (default off)
 THIRD_PARTY_NOTICES.md     Attribution for the geo datasets
+src/lib/eon/inf512.ts      inf512-v1 sealing of the action log at rest (512-bit key material)
+third_party/inf512-v1/     Vendored infinitum-crypto reference (unmodified; see UPSTREAM.md)
 src/lib/eon/supabase.ts    Supabase link: team-lead roster and run archive (eon schema)
 supabase/migrations/       Schema for the eon schema in the shared Supabase project
 scripts/serve.ts           Local preview on Node

@@ -2,6 +2,7 @@ import { DISABLED_GEO, type GeoRouting } from "./geo-routing.ts";
 import { Eon } from "./service.ts";
 import { EXERCISE } from "./scenario.ts";
 import type { RunRecord } from "./supabase.ts";
+import { SealedActionStore } from "./inf512.ts";
 import type { EngagementMethod, Profile, Role, ScanMode } from "./types.ts";
 
 /**
@@ -129,6 +130,37 @@ export interface DurableStorageLike {
 
 const key = (seq: number) => `a:${String(seq).padStart(9, "0")}`;
 
+/**
+ * An ActionStore whose entries are sealed with inf512-v1 (512-bit key material,
+ * AES-256-GCM) before they touch storage. With a master key, every log entry is
+ * an INF5 envelope and legacy plaintext entries migrate on first read; without
+ * one, writes stay plaintext exactly as before. The record format lives in
+ * inf512.ts; this adapter keeps the ActionStore contract.
+ */
+export class SealedStore implements ActionStore {
+  private readonly sealed: SealedActionStore;
+  constructor(
+    /** Raw record storage: Durable Object storage, or a Map stand-in in tests. */
+    storage: {
+      list<T>(options: { prefix: string }): Promise<Map<string, T>>;
+      put<T>(key: string, value: T): Promise<void>;
+      deleteAll(): Promise<void>;
+    },
+    master: Uint8Array<ArrayBuffer> | null,
+  ) {
+    this.sealed = new SealedActionStore(storage, master);
+  }
+  load(): Promise<Action[]> {
+    return this.sealed.load();
+  }
+  append(seq: number, action: Action) {
+    return this.sealed.append(seq, action);
+  }
+  clear() {
+    return this.sealed.clear();
+  }
+}
+
 export class DurableStore implements ActionStore {
   private readonly storage: DurableStorageLike;
   constructor(storage: DurableStorageLike) {
@@ -191,6 +223,8 @@ export class Exercise {
   /**
    * The scheduler fired: if the clock is still on, sweep once and book the next
    * tick. Safe to call when it is off (a late alarm after a stop does nothing).
+   * A tick whose storage write fails still books the next tick, so one outage
+   * cannot silence the clock; the next alarm rebuilds from the log and retries.
    */
   tick(): Promise<Outcome | null> {
     return this.serial(async () => {
@@ -199,14 +233,29 @@ export class Exercise {
         await this.scheduler?.clear();
         return null;
       }
+      let outcome: Outcome | null = null;
+      let failure: unknown;
       try {
-        const outcome = await this.commit(eon, { op: "tick", at: this.now() });
-        if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
-        return outcome;
-      } finally {
-        // Book the next tick even when this one failed to commit. Otherwise a storage error would stop a running clock for good.
-        await this.schedule(eon);
+        outcome = await this.commit(eon, { op: "tick", at: this.now() });
+      } catch (error) {
+        failure = error;
       }
+      // Booked whether the sweep committed or not; schedule clears the alarm
+      // itself when the limit stopped the clock inside this very commit.
+      try {
+        if (eon.clock.on) await this.schedule(eon);
+      } catch (bookingError) {
+        // One outage must not silence the clock, so a missed booking stays
+        // visible — but never at the cost of hiding why the sweep itself failed.
+        if (failure !== undefined) {
+          console.error("E(O)N alarm re-booking failed:", bookingError instanceof Error ? bookingError.message : bookingError);
+        } else {
+          failure = bookingError;
+        }
+      }
+      if (failure !== undefined) throw failure;
+      if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
+      return outcome;
     });
   }
 
@@ -283,7 +332,14 @@ export class Exercise {
         const ending = await this.ready();
         if (this.seq > 0) await this.archiveRun(ending, "reset", action.by ?? null);
         await this.store.clear();
-        await this.scheduler?.clear();
+        try {
+          await this.scheduler?.clear();
+        } catch (error) {
+          // Storage took the reset, so the reset stands: the old picture must not
+          // survive in memory against an emptied log. A stale alarm self-heals —
+          // the next fire finds the clock off, clears the booking and stops.
+          console.error("E(O)N alarm clear after reset failed:", error instanceof Error ? error.message : error);
+        }
         this.eon = await Eon.create(this.seed, this.geo, this.ledgerSeed);
         this.seq = 0;
         this.replayed = 0;

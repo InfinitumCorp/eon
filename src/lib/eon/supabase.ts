@@ -84,7 +84,8 @@ export class EonDb {
     const where = `${init.method ?? "GET"} ${path.split("?")[0]}`;
     let res: Response;
     try {
-      res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers });
+      // Bounded like every other outbound call: no redirect, ten seconds, then an error the caller can catch.
+      res = await this.fetcher(`${this.cfg.url}/rest/v1/${path}`, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(10_000) });
     } catch (error) {
       throw new TransientSupabaseError(`Supabase ${where} did not answer: ${error instanceof Error ? error.name : "error"}`, { cause: error });
     }
@@ -180,16 +181,24 @@ export function runKey(run: Pick<RunRecord, "exercise" | "ended_at" | "ledger_he
 
 /**
  * Team-lead roster cached for a minute so every request does not hit Supabase.
- * A failed refresh keeps the last good list for a while, so an outage does not
- * lock out the leads. Past MAX_STALE_MS a list that cannot be refreshed is no
- * longer trusted: a revoked lead must not keep team-lead access through an outage.
+ * A failed lookup keeps the last good list, so an outage does not lock out the
+ * leads, but only for MAX_STALE_MS: past that a list that cannot be refreshed is
+ * no longer trusted (a revoked lead must not keep team-lead access through an
+ * outage). A failed lookup also pauses retries for RETRY_MS, and requests that
+ * arrive while one lookup runs share it instead of piling on.
  */
+/** How long after a failed lookup before the next one is attempted. */
+const RETRY_MS = 5_000;
 export const MAX_STALE_MS = 10 * 60_000;
 
 export class TeamLeadCache {
   private leads: string[] | null = null;
+  /** Time the last lookup succeeded. */
   private at = 0;
-  private goodAt = 0;
+  /** Time of the last failed lookup, or null once a lookup has succeeded. */
+  private failedAt: number | null = null;
+  /** The lookup currently running, if any; concurrent callers await the same promise. */
+  private inflight: Promise<void> | null = null;
   private readonly ttlMs: number;
 
   constructor(ttlMs = 60_000) {
@@ -197,7 +206,10 @@ export class TeamLeadCache {
   }
 
   async get(db: EonDb, now = Date.now()): Promise<string[]> {
+    // A good roster is served for the TTL; after a failure only a short retry
+    // pause passes before the next attempt.
     if (this.leads && now - this.at < this.ttlMs) return this.trusted(now);
+    if (this.failedAt !== null && now - this.failedAt < RETRY_MS) return this.trusted(now);
     // Requests that arrive while a refresh is in flight wait for that one call, not each their own.
     this.inflight ??= this.refresh(db, now).finally(() => {
       this.inflight = null;
@@ -206,22 +218,21 @@ export class TeamLeadCache {
     return this.trusted(now);
   }
 
-  private inflight: Promise<void> | null = null;
-
   private async refresh(db: EonDb, now: number): Promise<void> {
     try {
       this.leads = await db.teamLeads();
       this.at = now;
-      this.goodAt = now;
+      this.failedAt = null;
     } catch {
-      // Retry on the next request after a short pause.
-      this.at = now - this.ttlMs + 5_000;
+      // Keep the last good roster (trusted() bounds how long); pause so an outage
+      // cannot turn every request into another hung Supabase call.
+      this.failedAt = now;
     }
   }
 
   /** The last good roster, unless it is too old to trust. */
   private trusted(now: number): string[] {
-    if (!this.leads || now - this.goodAt > MAX_STALE_MS) return [];
+    if (!this.leads || now - this.at > MAX_STALE_MS) return [];
     return this.leads;
   }
 }

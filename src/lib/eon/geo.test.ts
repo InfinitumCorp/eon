@@ -105,8 +105,8 @@ test("official checksum lines name the asset", () => {
 
 test("fetch writes the datasets only when the official sum and the bytes agree", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "eon-geo-"));
-  const geoipBody = Buffer.from("geoip-bytes");
-  const geositeBody = Buffer.from("geosite-bytes");
+  const geoipBody = new TextEncoder().encode("geoip-bytes");
+  const geositeBody = new TextEncoder().encode("geosite-bytes");
   const geoipSum = createHash("sha256").update(geoipBody).digest("hex");
   const geositeSum = createHash("sha256").update(geositeBody).digest("hex");
   const lock = parseGeoLock(
@@ -138,10 +138,10 @@ test("fetch writes the datasets only when the official sum and the bytes agree",
       ],
     }),
   );
-  const files = new Map<string, Buffer>([
-    [lock.datasets[0].sha256Url, Buffer.from(`${geoipSum}  geoip.dat\n`)],
+  const files = new Map<string, Uint8Array<ArrayBuffer>>([
+    [lock.datasets[0].sha256Url, enc.encode(`${geoipSum}  geoip.dat\n`)],
     [lock.datasets[0].url, geoipBody],
-    [lock.datasets[1].sha256Url, Buffer.from(`${geositeSum}  dlc.dat\n`)],
+    [lock.datasets[1].sha256Url, enc.encode(`${geositeSum}  dlc.dat\n`)],
     [lock.datasets[1].url, geositeBody],
   ]);
   const fetchImpl = (async (url: string) => {
