@@ -219,6 +219,8 @@ export class Exercise {
   /**
    * The scheduler fired: if the clock is still on, sweep once and book the next
    * tick. Safe to call when it is off (a late alarm after a stop does nothing).
+   * A tick whose storage write fails still books the next tick, so one outage
+   * cannot silence the clock; the next alarm rebuilds from the log and retries.
    */
   tick(): Promise<Outcome | null> {
     return this.serial(async () => {
@@ -227,8 +229,27 @@ export class Exercise {
         await this.scheduler?.clear();
         return null;
       }
-      const outcome = await this.commit(eon, { op: "tick", at: this.now() });
-      await this.schedule(eon);
+      let outcome: Outcome | null = null;
+      let failure: unknown;
+      try {
+        outcome = await this.commit(eon, { op: "tick", at: this.now() });
+      } catch (error) {
+        failure = error;
+      }
+      // Booked whether the sweep committed or not; schedule clears the alarm
+      // itself when the limit stopped the clock inside this very commit.
+      try {
+        if (eon.clock.on) await this.schedule(eon);
+      } catch (bookingError) {
+        // One outage must not silence the clock, so a missed booking stays
+        // visible — but never at the cost of hiding why the sweep itself failed.
+        if (failure !== undefined) {
+          console.error("E(O)N alarm re-booking failed:", bookingError instanceof Error ? bookingError.message : bookingError);
+        } else {
+          failure = bookingError;
+        }
+      }
+      if (failure !== undefined) throw failure;
       if (!eon.clock.on && eon.clock.stoppedBy === "limit") await this.archiveRun(eon, "limit", null);
       return outcome;
     });
@@ -299,7 +320,14 @@ export class Exercise {
         const ending = await this.ready();
         if (this.seq > 0) await this.archiveRun(ending, "reset", action.by ?? null);
         await this.store.clear();
-        await this.scheduler?.clear();
+        try {
+          await this.scheduler?.clear();
+        } catch (error) {
+          // Storage took the reset, so the reset stands: the old picture must not
+          // survive in memory against an emptied log. A stale alarm self-heals —
+          // the next fire finds the clock off, clears the booking and stops.
+          console.error("E(O)N alarm clear after reset failed:", error instanceof Error ? error.message : error);
+        }
         this.eon = await Eon.create(this.seed, this.geo);
         this.seq = 0;
         this.replayed = 0;

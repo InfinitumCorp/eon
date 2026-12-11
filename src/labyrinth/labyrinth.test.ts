@@ -23,3 +23,23 @@ test("thin client sends real CID bearer; relay pins product and preserves centra
   const req = new Request("https://product.example/api/labyrinth", { method: "POST", headers: { authorization: "Bearer forged", "content-type": "application/json", "x-labyrinth": "1" }, body: JSON.stringify({ action: "list", product: "spoof" }) });
   assert.equal((await proxyLabyrinthRequest(req, "https://cid.example/api/labyrinth", "eon", async () => Response.json({ error: "revoked" }, { status: 401 }))).status, 401);
 });
+
+test("the relay answers 400 for a body that is not JSON or not an object", async () => {
+  const post = (body: string) =>
+    proxyLabyrinthRequest(
+      new Request("https://product.example/api/labyrinth", { method: "POST", headers: { authorization: "Bearer cid-session", "content-type": "application/json", "x-labyrinth": "1" }, body }),
+      "https://cid.example/api/labyrinth",
+      "eon",
+      async () => {
+        throw new Error("no upstream call expected");
+      },
+    );
+  const bad = await post("{not json");
+  assert.equal(bad.status, 400);
+  assert.equal(((await bad.json()) as { error: string }).error, "Invalid JSON");
+  for (const body of ["null", "[1,2]", '"x"']) {
+    const res = await post(body);
+    assert.equal(res.status, 400, `body ${body}`);
+    assert.equal(((await res.json()) as { error: string }).error, "Invalid command");
+  }
+});

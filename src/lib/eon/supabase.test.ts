@@ -58,7 +58,25 @@ test("the roster cache serves the last good list when Supabase fails, and never 
   assert.equal(good.calls.length, 1);
   const down = fakeSupabase([], true);
   assert.deepEqual(await cache.get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher), 120_000), ["a@x.io"], "stale but not empty");
+  assert.equal(down.calls.length, 1);
+  assert.deepEqual(await cache.get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher), 121_000), ["a@x.io"], "a failed lookup pauses retries too");
+  assert.equal(down.calls.length, 1, "no second Supabase call inside the retry pause");
   assert.deepEqual(await new TeamLeadCache().get(new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher)), [], "no list, no leads");
+});
+
+test("a cold roster cache that fails does not hammer Supabase on every request", async () => {
+  const down = fakeSupabase([], true);
+  const db = new EonDb({ url: URL_OK, serviceKey: KEY }, down.fetcher);
+  const cache = new TeamLeadCache(60_000);
+  // An outage at cold start: every request would otherwise wait on its own fetch.
+  for (let t = 0; t < 3; t++) assert.deepEqual(await cache.get(db, t * 1_000), []);
+  assert.equal(down.calls.length, 1, "the retry pause holds from the first failed lookup");
+  assert.deepEqual(await cache.get(db, 5_000), [], "after the pause one more attempt is made");
+  assert.equal(down.calls.length, 2);
+  // Concurrent callers share the retry attempt instead of piling on.
+  const [, , , shared] = await Promise.all([cache.get(db, 20_000), cache.get(db, 20_000), cache.get(db, 20_000), cache.get(db, 20_000)]);
+  assert.deepEqual(shared, []);
+  assert.equal(down.calls.length, 3);
 });
 
 test("reset archives the run that ended: timing, ticks and ledger head, no picture data", async () => {

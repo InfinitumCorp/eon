@@ -25,7 +25,9 @@ export function resetAccessCache() {
 }
 
 const defaultFetcher: CertFetcher = async (url) => {
-  const res = await fetch(url);
+  // Bounded like every other outbound call: ten seconds, then an error the
+  // caller reports, instead of a sign-in that hangs on a stalled endpoint.
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Access certs returned ${res.status}.`);
   return (await res.json()) as { keys: AccessJwk[] };
 };

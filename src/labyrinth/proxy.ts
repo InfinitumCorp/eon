@@ -19,7 +19,9 @@ export async function proxyLabyrinthRequest(request: Request, endpoint: string |
     }
     const bytes = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    const body = JSON.parse(new TextDecoder().decode(bytes));
+    // Bad JSON is the caller's fault and says so, instead of hiding behind 502.
+    let body: unknown;
+    try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return fail(400, "Invalid JSON"); }
     if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid command");
     const upstream = await fetcher(url, { method: "POST", headers: { authorization: token, "content-type": "application/json", "x-labyrinth": "1" }, body: JSON.stringify({ ...body, product }), redirect: "error", signal: AbortSignal.timeout(10000) });
     return new Response(upstream.body, { status: upstream.status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });

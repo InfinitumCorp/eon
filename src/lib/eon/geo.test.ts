@@ -105,8 +105,8 @@ test("official checksum lines name the asset", () => {
 
 test("fetch writes the datasets only when the official sum and the bytes agree", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "eon-geo-"));
-  const geoipBody = Buffer.from("geoip-bytes");
-  const geositeBody = Buffer.from("geosite-bytes");
+  const geoipBody = new TextEncoder().encode("geoip-bytes");
+  const geositeBody = new TextEncoder().encode("geosite-bytes");
   const geoipSum = createHash("sha256").update(geoipBody).digest("hex");
   const geositeSum = createHash("sha256").update(geositeBody).digest("hex");
   const lock = parseGeoLock(
@@ -138,10 +138,10 @@ test("fetch writes the datasets only when the official sum and the bytes agree",
       ],
     }),
   );
-  const files = new Map<string, Buffer>([
-    [lock.datasets[0].sha256Url, Buffer.from(`${geoipSum}  geoip.dat\n`)],
+  const files = new Map<string, Uint8Array<ArrayBuffer>>([
+    [lock.datasets[0].sha256Url, enc.encode(`${geoipSum}  geoip.dat\n`)],
     [lock.datasets[0].url, geoipBody],
-    [lock.datasets[1].sha256Url, Buffer.from(`${geositeSum}  dlc.dat\n`)],
+    [lock.datasets[1].sha256Url, enc.encode(`${geositeSum}  dlc.dat\n`)],
     [lock.datasets[1].url, geositeBody],
   ]);
   const fetchImpl = (async (url: string) => {
@@ -158,7 +158,7 @@ test("fetch writes the datasets only when the official sum and the bytes agree",
   await assert.rejects(fetchGeoDatasets({ lock: drifted, destDir: dir, fetchImpl }), ChecksumMismatch);
 
   const corruptFetch = (async (url: string) => {
-    if (url === lock.datasets[0].url) return new Response(Buffer.from("tampered"));
+    if (url === lock.datasets[0].url) return new Response(new TextEncoder().encode("tampered"));
     const body = files.get(url);
     return new Response(body ?? "missing", { status: body ? 200 : 404 });
   }) as typeof fetch;

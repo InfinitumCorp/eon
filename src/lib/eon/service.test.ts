@@ -291,9 +291,39 @@ test("HTTP contract", async () => {
   assert.equal((await (await call("picture?role=operator")).json()).tick, 0);
   assert.equal((await call("nope")).status, 404);
   assert.equal((await post("nope", { role: "operator" })).status, 404);
+
+  // A non-object body is a bad request, not a 500 naming internals.
+  const raw = (body: string) =>
+    handleEonRequest(new Request("http://x/api/eon/sweep", { method: "POST", headers: { "content-type": "application/json" }, body }), "sweep", exercise);
+  for (const body of ["null", "42", '"hi"', "[]"]) {
+    const res = await raw(body);
+    assert.equal(res.status, 400, `body ${body}`);
+    assert.match(((await res.json()) as { error?: string }).error ?? "", /Role/);
+  }
+  // An unexpected failure answers a fixed line; the detail goes to the log only.
+  const broken = new Exercise({
+    async load() {
+      throw new Error("storage path /srv/secret leaked");
+    },
+    async append() {},
+    async clear() {},
+  });
+  const errs: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errs.push(args);
+  try {
+    const res = await handleEonRequest(new Request("http://x/api/eon/health"), "health", broken);
+    assert.equal(res.status, 500);
+    const sent = JSON.stringify(await res.json());
+    assert.doesNotMatch(sent, /secret|storage path/, "the response names no internals");
+    assert.equal(sent, JSON.stringify({ ok: false, error: "The exercise backend failed." }));
+  } finally {
+    console.error = original;
+  }
+  assert.equal(errs.length, 1, "the failure was logged");
 });
 
-/** A Map-backed stand-in for Durable Object storage. */
+/** A Map-backed stand-in for Durable Object storage (with the alarm methods). */
 function fakeStorage() {
   const map = new Map<string, unknown>();
   let failNextPut = false;
@@ -315,6 +345,8 @@ function fakeStorage() {
     async deleteAll() {
       map.clear();
     },
+    async setAlarm(_at: number) {},
+    async deleteAlarm() {},
   };
 }
 

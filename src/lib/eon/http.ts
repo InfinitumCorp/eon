@@ -185,7 +185,10 @@ export async function handleEonRequest(request: Request, splat: string, exercise
     }
     if (request.method !== "POST") return json({ ok: false, error: "Not found." }, 404);
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    // A missing body reads as {}; a parsed non-object (null, a number, an array) is a bad request, not a crash.
+    const parsedBody: unknown = await request.json().catch(() => ({}));
+    const body: Record<string, unknown> =
+      parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody) ? (parsedBody as Record<string, unknown>) : {};
     const parsed = parseAction(path, body);
     if (!parsed) return json({ ok: false, error: "Not found." }, 404);
     cleared(parsed.role);
@@ -195,6 +198,9 @@ export async function handleEonRequest(request: Request, splat: string, exercise
   } catch (error) {
     if (error instanceof BadRequest) return json({ ok: false, error: error.message }, 400);
     if (error instanceof Forbidden) return json({ ok: false, error: error.message }, 403);
-    return json({ ok: false, error: error instanceof Error ? error.message : "The exercise backend failed." }, 500);
+    // An unexpected failure is not the client's doing; its message may name
+    // internals (storage paths, upstream hosts), so answer a fixed line.
+    console.error("E(O)N request failed:", error instanceof Error ? error.stack ?? error.message : error);
+    return json({ ok: false, error: "The exercise backend failed." }, 500);
   }
 }

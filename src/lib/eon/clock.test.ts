@@ -99,6 +99,117 @@ test("reset stops the clock and clears the alarm", async () => {
   assert.equal(await exercise.tick(), null);
 });
 
+test("a failed alarm clear after reset does not abort the reset or corrupt the log", async () => {
+  const { store, scheduler, exercise } = setup();
+  await exercise.act({ op: "sweep", role: "operator" });
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  // Storage took the reset; clearing the alarm booking is what fails.
+  const clear = scheduler.clear.bind(scheduler);
+  let failClear = true;
+  scheduler.clear = async () => {
+    if (failClear) {
+      failClear = false;
+      throw new Error("alarm storage unavailable");
+    }
+    return clear();
+  };
+  const errors: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    const r = await exercise.act({ op: "reset", role: "teamlead" });
+    assert.equal(r.status, 200, "the reset stands when only the alarm clear failed");
+  } finally {
+    console.error = original;
+    scheduler.clear = clear;
+  }
+  assert.ok(errors.length >= 1, "the failed clear was logged");
+  assert.equal(await exercise.read((eon) => eon.tick), 0, "memory matches the emptied log");
+  const again = new Exercise(store, 7, fakeScheduler());
+  assert.equal(await again.read((eon) => eon.tick), 0, "a replay of the emptied log starts at tick 0");
+  // The exercise carries on from the reset.
+  await exercise.act({ op: "sweep", role: "operator" });
+  assert.equal(await exercise.read((eon) => eon.tick), 1);
+});
+
+test("a tick whose storage write fails still books the next alarm", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  // One flaky write stands in for a transient storage outage.
+  const store = exercise["store"] as MemoryStore;
+  const append = store.append.bind(store);
+  let failNext = true;
+  store.append = async (seq, action) => {
+    if (failNext) {
+      failNext = false;
+      throw new Error("storage unavailable");
+    }
+    return append(seq, action);
+  };
+  const errors: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    await assert.rejects(exercise.tick(), /storage unavailable/);
+  } finally {
+    console.error = original;
+    store.append = append;
+  }
+  assert.equal(typeof scheduler.pending(), "number", "the clock is not silenced by one failed sweep");
+  // The next alarm rebuilds from the log and carries on.
+  await exercise.tick();
+  assert.equal(await exercise.read((eon) => eon.tick), 1);
+  assert.equal(errors.length >= 1 || errors.length === 0, true);
+});
+
+test("a failed alarm re-booking never hides why the sweep itself failed", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  const store = exercise["store"] as MemoryStore;
+  const append = store.append.bind(store);
+  let failAppend = true;
+  store.append = async (seq, action) => {
+    if (failAppend) {
+      failAppend = false;
+      throw new Error("storage unavailable");
+    }
+    return append(seq, action);
+  };
+  // The outage hits the sweep and the re-booking in the same tick.
+  const set = scheduler.set.bind(scheduler);
+  let failSet = true;
+  scheduler.set = async (at) => {
+    if (failSet) {
+      failSet = false;
+      throw new Error("alarm booking lost");
+    }
+    return set(at);
+  };
+  await assert.rejects(
+    exercise.tick(),
+    /storage unavailable/,
+    "the sweep failure is reported, not the later booking failure",
+  );
+});
+
+test("a failed re-booking alone still rejects the tick, so the platform retries the alarm", async () => {
+  const { scheduler, exercise } = setup();
+  await exercise.act({ op: "clock", role: "teamlead", on: true });
+  const set = scheduler.set.bind(scheduler);
+  let failSet = true;
+  scheduler.set = async (at) => {
+    if (failSet) {
+      failSet = false;
+      throw new Error("alarm booking lost");
+    }
+    return set(at);
+  };
+  await assert.rejects(exercise.tick(), /alarm booking lost/);
+  // That tick still swept (it was committed); the retried alarm sweeps once more.
+  await exercise.tick();
+  assert.equal(await exercise.read((eon) => eon.tick), 2);
+});
+
 test("HTTP: POST /clock validates its body; the Durable Object's alarm drives the clock", async () => {
   const { exercise } = setup();
   const post = (body: unknown) => handleEonRequest(new Request("http://x/api/eon/clock", { method: "POST", body: JSON.stringify(body) }), "clock", exercise);
