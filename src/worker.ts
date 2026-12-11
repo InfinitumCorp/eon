@@ -4,10 +4,11 @@ import { handleAssuranceRequest } from "./assurance/http.ts";
 import { ASSURANCE_HTML } from "./assurance/page.ts";
 import { CONSOLE_HTML } from "./console.ts";
 import { WRIST_HTML } from "./wrist.ts";
-import { type DurableStorageLike, DurableStore, Exercise, MemoryStore, type Scheduler } from "./lib/eon/exercise.ts";
+import { type DurableStorageLike, DurableStore, Exercise, MemoryStore, SealedStore, type Scheduler } from "./lib/eon/exercise.ts";
 import { type AccessConfig, type CertFetcher, verifyAccessJwt } from "./lib/eon/access.ts";
 import { CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
 import { EXERCISE } from "./lib/eon/scenario.ts";
+import { inf512Master, MemoryRecordStorage } from "./lib/eon/inf512.ts";
 import { EonDb, type Fetcher, supabaseConfig, TeamLeadCache } from "./lib/eon/supabase.ts";
 
 interface DurableObjectNamespaceLike {
@@ -47,6 +48,13 @@ interface Env {
    * Unset or false leaves the exercise unchanged.
    */
   INFINITUM_GEO_ENABLED?: string;
+  /**
+   * inf512-v1 master key for the action log at rest: 64 bytes as 128 hex chars
+   * or base64. `wrangler secret put INF512_MASTER_KEY`. Unset stores the log
+   * unencrypted with one warning; a malformed value fails the request that
+   * touches storage.
+   */
+  INF512_MASTER_KEY?: string;
 }
 
 function eonDb(env: Env): EonDb | null {
@@ -125,7 +133,12 @@ export class EonExercise {
       set: (atMs) => state.storage.setAlarm(atMs),
       clear: () => state.storage.deleteAlarm(),
     };
-    this.exercise = new Exercise(new DurableStore(state.storage), 7, scheduler, geoRoutingFromEnv(env.INFINITUM_GEO_ENABLED));
+    // inf512-v1 at rest: seal the action log when a master key is configured.
+    // Inside a real DO there is no EXERCISE binding, so this warns once if the
+    // log will stay plaintext; tests that inject a fake env can silence it by
+    // setting INF512_MASTER_KEY or leaving the default (no warn) path.
+    const store = new SealedStore(state.storage, inf512Master(env));
+    this.exercise = new Exercise(store, 7, scheduler, geoRoutingFromEnv(env.INFINITUM_GEO_ENABLED));
     const db = eonDb(env);
     if (db) this.exercise.archive = (run) => db.archiveRun(run);
   }
@@ -143,9 +156,10 @@ export class EonExercise {
 /** Local Node runs have no Durable Objects; they keep the log in memory and tick on a timer. */
 let local: Exercise | null = null;
 
-function localExercise(geoFlag: string | undefined): Exercise {
+function localExercise(geoFlag: string | undefined, masterKey?: Uint8Array<ArrayBuffer>): Exercise {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const exercise: Exercise = new Exercise(new MemoryStore(), 7, {
+  const store = masterKey ? new SealedStore(new MemoryRecordStorage(), masterKey) : new MemoryStore();
+  const exercise: Exercise = new Exercise(store, 7, {
     async set(atMs) {
       clearTimeout(timer);
       timer = setTimeout(() => void exercise.tick(), Math.max(0, atMs - Date.now()));
@@ -182,7 +196,8 @@ export default {
       const inner = new Request(request, { headers });
       if (env.EXERCISE) return env.EXERCISE.get(env.EXERCISE.idFromName(EXERCISE)).fetch(inner);
       if (!local) {
-        local = localExercise(env.INFINITUM_GEO_ENABLED);
+        // Local Node runs keep the log in memory and warn once if it will stay plaintext.
+        local = localExercise(env.INFINITUM_GEO_ENABLED, inf512Master(env) ?? undefined);
         const db = eonDb(env);
         if (db) local.archive = (run) => db.archiveRun(run);
       }
