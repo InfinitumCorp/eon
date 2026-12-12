@@ -158,11 +158,24 @@ async function refresh() {
   }
 }
 
+// One idempotency key per alert, so a lost answer and a second tap cannot
+// acknowledge the same alert twice (the API replays the first answer).
+const ackKeys = new Map();
+function ackKey(id) {
+  if (!ackKeys.has(id)) ackKeys.set(id, "wrist-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
+  return ackKeys.get(id);
+}
+
 $("ack").addEventListener("click", async () => {
-  if (!alertId) return;
+  if (!alertId || $("ack").disabled) return;
+  const target = alertId;
   $("ack").disabled = true;
   try {
-    await fetch(API + "/ack", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "operator", alertId }) });
+    await fetch(API + "/ack", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": ackKey(target) },
+      body: JSON.stringify({ role: "operator", alertId: target }),
+    });
   } finally {
     $("ack").disabled = false;
     refresh();
