@@ -24,7 +24,7 @@ Status of the 48-hour ship push (3 Dec 2026). Backend only. Nothing is merged or
 
 **Still needs William (none of these is done by code alone)**
 
-- [ ] **Browser check of the page CSP.** The pages now allow scripts by hash only. The Worker tests compare the hashes with the served bytes, but no browser has loaded the pages under this CSP yet. Open `/`, `/wrist` and `/assurance` in a browser (`npm run dev`) and confirm no `Refused to execute inline script` errors in the console.
+- [x] **Browser check of the page CSP.** Verified 12 Dec 2026: `/`, `/wrist?unit=eon-1` and `/assurance` were loaded in headless Chrome (`--headless=new`, Chrome 14x, DevTools protocol) against `npm run dev`. Each page ran its inline script with zero console messages — no `Refused to execute inline script`, no `SecurityError` — under the hash-based CSP. The probe itself was sanity-checked on a 404 page (one `[network] error` captured as expected).
 - [ ] **Merge pull request #7.** Not merged. Requires his OK.
 - [ ] **Deploy.** `npx wrangler deploy` (or the manual `Auto deploy` workflow with the Cloudflare secrets). Not deployed.
 - [ ] **`CUMULUS_ID_AUDIENCE`.** This product's client id in the Cumulus ID realm, set as a `wrangler.toml` var. Until it is set, the deployed Worker answers 503.
