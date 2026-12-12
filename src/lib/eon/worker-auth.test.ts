@@ -129,3 +129,58 @@ test("the Labyrinth relay fails closed on a deployment with no Access check conf
   assert.equal(res.status, 503, "a missing Access config must not open the relay");
   assert.match((await res.json()).error, /Access check is not configured/);
 });
+
+const cfgEnv = { CUMULUS_ID_ISSUER: ISSUER, CUMULUS_ID_AUDIENCE: AUD };
+
+test("signin route: GET publishes the realm's public flow before any token check", async () => {
+  resetCumulusIdCache();
+  const get = await worker.fetch(new Request("http://x/api/eon/signin"), cfgEnv);
+  assert.equal(get.status, 200);
+  const body = await get.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.signin.enabled, true);
+  assert.equal(body.signin.clientId, AUD);
+  assert.equal(body.signin.authorizationEndpoint, `${ISSUER}/protocol/openid-connect/auth`);
+  const head = await worker.fetch(new Request("http://x/api/eon/signin", { method: "HEAD" }), cfgEnv);
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+});
+
+test("signin route: a deployment with no realm configured answers 503 and names nothing", async () => {
+  resetCumulusIdCache();
+  const res = await worker.fetch(new Request("http://x/api/eon/signin", { method: "POST", body: "{}" }), {});
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.signin.enabled, false);
+});
+
+test("signin route: wrong method is a 405 naming POST; malformed bodies are 400s, never leaks", async () => {
+  resetCumulusIdCache();
+  const put = await worker.fetch(new Request("http://x/api/eon/signin", { method: "PUT", body: "{}" }), cfgEnv);
+  assert.equal(put.status, 405);
+  assert.equal(put.headers.get("allow"), "POST");
+  for (const body of ["", "not json", "[1,2]", "null"]) {
+    const res = await worker.fetch(new Request("http://x/api/eon/signin", { method: "POST", body: body || undefined }), cfgEnv);
+    assert.equal(res.status, 400, `body ${JSON.stringify(body)} is refused`);
+    const j = await res.json();
+    assert.ok(typeof j.error === "string" && j.error.length < 100, "the error is short and fixed");
+  }
+  const big = await worker.fetch(
+    new Request("http://x/api/eon/signin", { method: "POST", body: JSON.stringify({ code: "x".repeat(5000) }) }),
+    cfgEnv,
+  );
+  assert.equal(big.status, 400, "an over-large body is refused");
+});
+
+test("a 401 on the API carries the sign-in flow so a browser can start it; local runs carry enabled:false", async () => {
+  resetCumulusIdCache();
+  const deniedCfg = await worker.fetch(new Request("http://x/api/eon/health"), cfgEnv);
+  assert.equal(deniedCfg.status, 401);
+  const body = await deniedCfg.json();
+  assert.equal(body.signin.enabled, true, "the refused client learns where to sign in");
+  assert.equal(body.signin.issuer, ISSUER);
+  assert.equal(body.signin.authorizationEndpoint, `${ISSUER}/protocol/openid-connect/auth`);
+  assert.equal(body.signin.clientSecret, undefined, "no credential appears in the published flow");
+  const localSignin = await (await worker.fetch(new Request("http://x/api/eon/signin"), {})).json();
+  assert.deepEqual(localSignin.signin, { enabled: false }, "a local run publishes that it has no realm");
+});
