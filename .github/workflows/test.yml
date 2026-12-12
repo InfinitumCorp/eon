@@ -25,7 +25,6 @@ jobs:
       - name: Audit (0 vulnerabilities, all dependencies)
         run: npm audit --audit-level=low
 
-jobs:
   test:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
