@@ -94,11 +94,18 @@ const API = "/api/eon";
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const UNITS = ["eon-1", "eon-2", "eon-3", "eon-4"];
-let unit = UNITS.includes(params.get("unit")) ? params.get("unit") : "eon-1";
+// The unit pick belongs to this page, not to the registered redirect URI, so a
+// pick made before the realm round-trip is kept in the tab and restored here.
+const UNIT_KEY = "eon.pkce.unit";
+const wanted = params.get("unit");
+const remembered = sessionStorage.getItem(UNIT_KEY);
+let unit = UNITS.includes(wanted) ? wanted : UNITS.includes(remembered) ? remembered : "eon-1";
 let alertId = null;
 $("unit").value = unit;
+sessionStorage.setItem(UNIT_KEY, unit);
 $("unit").addEventListener("change", () => {
   unit = $("unit").value;
+  sessionStorage.setItem(UNIT_KEY, unit);
   history.replaceState(null, "", "?unit=" + unit);
   refresh();
 });
@@ -175,16 +182,17 @@ function authHeaders() {
 
 async function signIn(flow) {
   signinBusy = true;
-  const params = new URLSearchParams(location.search);
   const code = params.get("code");
   const state = params.get("state") || "";
   const verifier = sessionStorage.getItem(VERIFIER_KEY);
   if (code && verifier && state === sessionStorage.getItem(STATE_KEY)) {
+    // The realm's return is exchanged at the Worker. The registered redirect
+    // URI is the bare page (as sent on the way out); the unit pick was kept in
+    // the tab. The spent code and state leave the address bar.
     const back = new URLSearchParams(params);
     back.delete("code");
     back.delete("state");
     back.delete("session_state");
-    back.delete("unit"); // the unit query belongs to this page only; keep it out of the registered redirect
     const rest = back.toString();
     try {
       const res = await fetch(API + "/signin", {
@@ -201,7 +209,7 @@ async function signIn(flow) {
         sessionStorage.removeItem(VERIFIER_KEY);
         sessionStorage.removeItem(STATE_KEY);
         signinBusy = false;
-        history.replaceState(null, "", location.pathname + "?" + params.toString());
+        history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
         return true;
       }
       $("state").textContent = grant.error || "Sign-in failed.";
