@@ -12,6 +12,7 @@ import { type CumulusIdConfig, cumulusIdConfigOf, type JwksFetcher, verifyCumulu
 import { API_VERSION, CLEARANCE_HEADER, handleEonRequest, PERSON_HEADER } from "./lib/eon/http.ts";
 import { FixedWindowLimiter } from "./lib/eon/rate-limit.ts";
 import { EXERCISE } from "./lib/eon/scenario.ts";
+import { BadSigninRequest, exchangeCode, signinConfigFor } from "./lib/eon/signin.ts";
 import { inf512Master, MemoryRecordStorage } from "./lib/eon/inf512.ts";
 import { EonDb, type Fetcher, supabaseConfig, TeamLeadCache } from "./lib/eon/supabase.ts";
 
@@ -89,6 +90,9 @@ const ADDRESS_PER_MINUTE = 600;
 const PERSON_READS_PER_MINUTE = 240;
 /** Writes (POST) per minute, per signed-in person. */
 const PERSON_WRITES_PER_MINUTE = 60;
+
+/** The signin route's body is three short fields; 4 KB is generous and still bounded. */
+const MAX_SIGNIN_BODY_BYTES = 4 * 1024;
 
 let addressLimit = new FixedWindowLimiter(ADDRESS_PER_MINUTE, 60_000);
 let readLimit = new FixedWindowLimiter(PERSON_READS_PER_MINUTE, 60_000);
@@ -352,6 +356,18 @@ async function route(request: Request, env: Env): Promise<Response> {
   // Every API request is counted per client address before any token is checked, so a flood cannot make the Worker verify tokens without end.
   const address = addressLimit.take(clientAddress(request));
   if (!address.ok) return limited(address.retryAfterSec);
+  // The sign-in bridge is answered before the token check: it is how a client gets its first token.
+  if (url.pathname === "/api/eon/signin") {
+    if (request.method === "POST") return handleSignin(request, env);
+    if (request.method === "GET" || request.method === "HEAD") {
+      const body = request.method === "HEAD" ? null : JSON.stringify({ ok: true, signin: signinConfigOf(env) });
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
+    return methodNotAllowedResponse("POST");
+  }
   if (url.pathname === "/api/labyrinth") {
     // The Labyrinth relay keeps its own Cumulus ID repository bearer; only the Access check stays in front of it.
     const access = await identify(request, env, "access");
@@ -363,7 +379,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return proxyLabyrinthRequest(request, env.LBRNTH_ENDPOINT, "eon");
   }
   const who = await identify(request, env, "cid");
-  if (!who.ok) return denied(who);
+  if (!who.ok) return deniedWithSignin(who, env);
   if (who.person) {
     const gate = personGate(who.person, request.method);
     if (!gate.ok) return limited(gate.retryAfterSec);
@@ -394,4 +410,65 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 function denied(w: { ok: false; status: number; error: string }): Response {
   return Response.json({ ok: false, error: w.error }, { status: w.status, headers: { "cache-control": "no-store" } });
+}
+
+/** A fixed 405 with an Allow header, for the few routes the Worker answers itself. */
+function methodNotAllowedResponse(allow: "POST"): Response {
+  return Response.json({ ok: false, error: "Method not allowed." }, { status: 405, headers: { "cache-control": "no-store", allow } });
+}
+
+/**
+ * The sign-in a refused client is sent to. Cumulus ID is the only sign-in, so
+ * the 401/503 answers name the realm and carry the flow's endpoints (all public
+ * configuration). With no realm configured there is nothing to name.
+ */
+async function deniedWithSignin(w: { ok: false; status: number; error: string }, env: Env): Promise<Response> {
+  const body: Record<string, unknown> = { ok: false, error: w.error, signin: signinConfigOf(env) };
+  return Response.json(body, { status: w.status, headers: { "cache-control": "no-store" } });
+}
+
+/** Public sign-in configuration for the pages, from the same env the API verifies with. */
+function signinConfigOf(env: Env) {
+  const cid = cumulusIdConfigOf(env);
+  return signinConfigFor(cid ? { issuer: cid.issuer, audience: cid.audience } : null);
+}
+
+/**
+ * POST /api/eon/signin: the browser's PKCE authorization code is exchanged at
+ * the realm's token endpoint. The browser never sees a client secret because
+ * the public PKCE client has none to hold.
+ */
+async function handleSignin(request: Request, env: Env): Promise<Response> {
+  const cid = cumulusIdConfigOf(env);
+  if (!cid) {
+    return deniedWithSignin({ ok: false, status: 503, error: "Cumulus ID sign-in is not configured for this deployment." }, env);
+  }
+  let parsed: unknown;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_SIGNIN_BODY_BYTES) throw new BadSigninRequest("Request body is too large.");
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    return Response.json({ ok: false, error: "Send a JSON object." }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return Response.json({ ok: false, error: "Send a JSON object." }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+  const b = parsed as Record<string, unknown>;
+  try {
+    const grant = await exchangeCode(
+      { code: typeof b.code === "string" ? b.code : undefined, verifier: typeof b.verifier === "string" ? b.verifier : undefined, redirectUri: typeof b.redirectUri === "string" ? b.redirectUri : undefined },
+      { issuer: cid.issuer, audience: cid.audience },
+    );
+    // Tokens travel once to the signing-in page. Nothing about them is logged or stored.
+    return Response.json(
+      { ok: true, accessToken: grant.accessToken, expiresIn: grant.expiresIn, refreshToken: grant.refreshToken, idToken: grant.idToken },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    if (error instanceof BadSigninRequest) {
+      return Response.json({ ok: false, error: error.message }, { status: 400, headers: { "cache-control": "no-store" } });
+    }
+    return Response.json({ ok: false, error: error instanceof Error ? error.message : "sign-in failed" }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
 }
