@@ -226,10 +226,14 @@ function toast(text) {
 
 async function call(path, body) {
   const init = body
-    ? { method: "POST", headers: { "content-type": "application/json", "idempotency-key": keyFor(path, body) }, body: JSON.stringify({ role, ...body }) }
-    : undefined;
+    ? { method: "POST", headers: { "content-type": "application/json", "idempotency-key": keyFor(path, body), ...authHeaders() }, body: JSON.stringify({ role, ...body }) }
+    : { headers: authHeaders() };
   const res = await fetch(API + "/" + path, init);
   const data = await res.json().catch(() => ({ ok: false, error: "No response." }));
+  if (res.status === 401 && data.signin && data.signin.enabled && !signinBusy) {
+    await signIn(data.signin);
+    if (liveToken(sessionStorage)) return call(path, body);
+  }
   if (res.status === 422) {
     // A different request reused the key (for example after a role switch while a
     // confirm-reset arm was pending): drop the stored answer and try once more.
