@@ -16,3 +16,6 @@ __pycache__/
 
 # Browser automation scratch output.
 .playwright-mcp/
+
+# Local scratch directory for this worktree (never committed).
+/.qwen/

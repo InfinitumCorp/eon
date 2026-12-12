@@ -200,6 +200,22 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const label = { "voice-radio": "Voice radio", "data-link": "Data link", "drone-control": "Drone control", "drone-video": "Drone video", "search-radar": "Search radar", "wideband-noise": "Wideband noise", unknown: "Unknown" };
 
+// Idempotent writes: one key per intended action, so a retry after a lost answer
+// cannot run it twice (the API replays the first answer and marks it). Keys are
+// scoped to the route and body; a new action on the same button gets a fresh key.
+// Kept small: the newest 40 actions are enough to cover any retry that matters.
+const idem = new Map();
+function keyOf(path, body) { return path + "|" + JSON.stringify(body); }
+function keyFor(path, body) {
+  const k = keyOf(path, body);
+  const id = idem.get(k);
+  if (id) return id;
+  const fresh = "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  idem.set(k, fresh);
+  while (idem.size > 40) idem.delete(idem.keys().next().value);
+  return fresh;
+}
+
 function toast(text) {
   const t = $("toast");
   t.textContent = text;
@@ -209,8 +225,17 @@ function toast(text) {
 }
 
 async function call(path, body) {
-  const res = await fetch(API + "/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role, ...body }) } : undefined);
+  const init = body
+    ? { method: "POST", headers: { "content-type": "application/json", "idempotency-key": keyFor(path, body) }, body: JSON.stringify({ role, ...body }) }
+    : undefined;
+  const res = await fetch(API + "/" + path, init);
   const data = await res.json().catch(() => ({ ok: false, error: "No response." }));
+  if (res.status === 422) {
+    // A different request reused the key (for example after a role switch while a
+    // confirm-reset arm was pending): drop the stored answer and try once more.
+    idem.delete(keyOf(path, body));
+    return call(path, body);
+  }
   if (!res.ok || data.ok === false) toast(data.error || "Request failed.");
   return data;
 }

@@ -20,7 +20,7 @@
     "geo-routing": "node --experimental-strip-types scripts/geo-routing.ts"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "22.20.8",
     "typescript": "^5.9.0",
     "wrangler": "^4.170.0"
   },

@@ -13,9 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Audit (0 vulnerabilities, all dependencies)
+        run: npm audit --audit-level=low
+
+jobs:
   test:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
+    needs: audit
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
