@@ -61,7 +61,7 @@ Status and open items are in [docs/PROGRESS.md](docs/PROGRESS.md), under "Ship c
 - No deploy. No merge. No production secrets are set by this branch.
 - Labyrinth still sits behind the legacy Cloudflare Access check as well as the repository bearer (decision pending).
 - The console page's CSP still allows inline script (front-end change, out of scope).
-- The front-end Cumulus ID sign-in screen is not part of the backend.
+- The front-end Cumulus ID sign-in screen is not part of the backend. The console's screen exists since commit 2397c77 (PKCE through the Worker, bearer on every call); the wrist display and Assurance™ page still call the API anonymously and need the same flow wired in.
 - ODIN°™ and other products are not part of this release.
 
 ### Needs William before deploy

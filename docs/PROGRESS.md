@@ -92,9 +92,11 @@ CI (`.github/workflows/test.yml`) runs `npm ci`, then typecheck, lint, build and
 
 ## Open items (need a person)
 
+- **Console sign-in screen.** Done in code (12 Dec 2026, commit 2397c77): the console offers "Sign in with Cumulus ID" when the API refuses it, runs the realm's authorization-code + PKCE flow itself (verifier, S256 challenge and state kept per tab; state is checked when the realm returns), POSTs the code to `/api/eon/signin`, keeps the access token in `sessionStorage` until 30 s before its stated expiry, and carries `Authorization: Bearer` on every picture/write call after that. The wrist display and Assurance™ page still poll anonymously (Assurance's own review flow is documented separately); they need the same treatment once a deployment exercises it end to end.
+
 - **`CUMULUS_ID_AUDIENCE` is not set.** It is this product's client id in the Cumulus ID realm and is not in the repo. Until it is set, the deployed Worker answers 503. Set it as a `wrangler.toml` var (not a secret) once issued.
 - **Retire the Access check.** `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` now guard only the Labyrinth relay. Retire them after Labyrinth moves to Cumulus ID.
-- **Front-end sign-in.** The console needs a Cumulus ID sign-in screen and to send the bearer token on its API calls. The brief covers backends only, so this is not done here.
+- **Front-end sign-in.** The console's Cumulus ID screen is done in code (see Open items). The wrist display and Assurance™ page still call the API anonymously; on a deployed realm they answer 401 and those pages show the raw error. Wiring them to the same flow is the remaining front-end work.
 - **Supabase.** The `eon` schema migrations are not applied to the project yet, and the service-role key is not set as a Worker secret. A new migration (`20261203000000_eon_team_lead_grants.sql`) adds `eon.team_lead_grants`, an audit record of which Cumulus ID subject granted each team lead. The Worker does not write to it yet.
 - **Merge and deploy.** The branch is pushed to `origin/feat/eon-mil-backend-12h`. Pull request review, merge and deploy wait for William.
 
