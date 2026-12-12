@@ -143,16 +143,143 @@ function render(w) {
 }
 
 let busy = false;
-async function refresh() {
-  if (busy) return;
-  busy = true;
+// ---- Cumulus ID sign-in (same rules as the console: PKCE through the Worker) ----
+const VERIFIER_KEY = "eon.pkce.verifier";
+const STATE_KEY = "eon.pkce.state";
+const ACCESS_KEY = "eon.cid.access";
+const ACCESS_AT_KEY = "eon.cid.at";
+const ACCESS_TTL_KEY = "eon.cid.ttl";
+let signinBusy = false;
+
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+function liveToken(store) {
+  const token = store.getItem(ACCESS_KEY);
+  if (!token) return null;
+  const at = Number(store.getItem(ACCESS_AT_KEY));
+  const ttl = Number(store.getItem(ACCESS_TTL_KEY));
+  if (!Number.isFinite(at) || !Number.isFinite(ttl)) return null;
+  if (Date.now() >= at + ttl * 1000) {
+    store.removeItem(ACCESS_KEY);
+    store.removeItem(ACCESS_AT_KEY);
+    store.removeItem(ACCESS_TTL_KEY);
+    return null;
+  }
+  return token;
+}
+
+function authHeaders() {
+  const token = liveToken(sessionStorage);
+  return token ? { authorization: "Bearer " + token } : {};
+}
+
+async function signIn(flow) {
+  signinBusy = true;
+  const params = new URLSearchParams(location.search);
+  const code = params.get("code");
+  const state = params.get("state") || "";
+  const verifier = sessionStorage.getItem(VERIFIER_KEY);
+  if (code && verifier && state === sessionStorage.getItem(STATE_KEY)) {
+    const back = new URLSearchParams(params);
+    back.delete("code");
+    back.delete("state");
+    back.delete("session_state");
+    back.delete("unit"); // the unit query belongs to this page only; keep it out of the registered redirect
+    const rest = back.toString();
+    try {
+      const res = await fetch(API + "/signin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, verifier, redirectUri: location.origin + location.pathname }),
+      });
+      const grant = await res.json();
+      if (res.ok && grant.ok) {
+        const ttl = grant.expiresIn > 0 ? grant.expiresIn : 60;
+        sessionStorage.setItem(ACCESS_KEY, grant.accessToken);
+        sessionStorage.setItem(ACCESS_AT_KEY, String(Date.now()));
+        sessionStorage.setItem(ACCESS_TTL_KEY, String(Math.max(0, ttl - 30)));
+        sessionStorage.removeItem(VERIFIER_KEY);
+        sessionStorage.removeItem(STATE_KEY);
+        signinBusy = false;
+        history.replaceState(null, "", location.pathname + "?" + params.toString());
+        return true;
+      }
+      $("state").textContent = grant.error || "Sign-in failed.";
+    } catch {
+      $("state").textContent = "Could not reach Cumulus ID sign-in.";
+    }
+    sessionStorage.removeItem(VERIFIER_KEY);
+    sessionStorage.removeItem(STATE_KEY);
+    signinBusy = false;
+    return false;
+  }
+  // No code yet: make a verifier and challenge and post the form to the realm.
+  const newVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(newVerifier))));
+  const newState = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem(VERIFIER_KEY, newVerifier);
+  sessionStorage.setItem(STATE_KEY, newState);
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = flow.authorizationEndpoint;
+  for (const [name, value] of Object.entries({
+    client_id: flow.clientId,
+    redirect_uri: location.origin + location.pathname,
+    response_type: "code",
+    scope: flow.scope || "openid",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: newState,
+  })) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  form.submit();
+  return false;
+}
+
+$("unit").addEventListener("change", async () => {
+  unit = $("unit").value;
+  history.replaceState(null, "", "?unit=" + unit);
+  if (!liveToken(sessionStorage)) {
+    const res = await fetch(API + "/signin", { headers: authHeaders() });
+    const body = await res.json().catch(() => null);
+    if (body?.signin?.enabled) await signIn(body.signin);
+  }
+  refresh();
+});
+
+let signinShown = false;
+async function refreshWithSignin() {
+  const token = liveToken(sessionStorage);
+  const headers = token ? { authorization: "Bearer " + token } : {};
   try {
-    const res = await fetch(API + "/wrist?unit=" + encodeURIComponent(unit), { cache: "no-store" });
+    const res = await fetch(API + "/wrist?unit=" + encodeURIComponent(unit), { cache: "no-store", headers });
     const body = await res.json();
+    if (res.status === 401 && body.signin && body.signin.enabled && !signinBusy) {
+      if (!signinShown) {
+        signinShown = true;
+        $("state").textContent = "Sign in to see your picture.";
+        setTimeout(() => { signinShown = false; }, 5000);
+      }
+      return;
+    }
     if (body.ok) render(body.data);
     else $("state").textContent = body.error || "Unavailable.";
   } catch {
     $("state").textContent = "Link to team lost. Retrying…";
+  }
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    await refreshWithSignin();
   } finally {
     busy = false;
   }
@@ -173,7 +300,7 @@ $("ack").addEventListener("click", async () => {
   try {
     await fetch(API + "/ack", {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": ackKey(target) },
+      headers: { "content-type": "application/json", "idempotency-key": ackKey(target), ...authHeaders() },
       body: JSON.stringify({ role: "operator", alertId: target }),
     });
   } finally {
